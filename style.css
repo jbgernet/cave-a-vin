@@ -64,10 +64,12 @@ h1 em{color:var(--accent)}
 #map{width:100%;height:auto;display:block;overflow:visible}
 #map .fr{fill:var(--card);stroke:var(--ink);stroke-width:.9;stroke-linejoin:round}
 #map .pt{cursor:pointer}
-#map .pt circle{fill:var(--accent);fill-opacity:.85;stroke:var(--paper);stroke-width:1.5;transition:fill-opacity .15s}
-#map .pt .halo{fill:none;stroke:var(--accent);stroke-width:1;stroke-opacity:0}
+#map .pt .sl{stroke:var(--paper);stroke-width:.8;stroke-linejoin:round}
+#map .pt circle.sl{stroke:light-dark(#00000030,#ffffff55)}
+#map .pt .rim{fill:none;stroke:light-dark(#00000030,#ffffff55);stroke-width:.8}
+#map .pt .halo{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-opacity:0;transition:stroke-opacity .15s}
 #map .pt.on .halo{stroke-opacity:1}
-#map .pt:hover circle:not(.halo){fill-opacity:1}
+#map .pt:hover .halo{stroke-opacity:.45}
 #map text{fill:var(--ink);font:500 11.5px var(--sans);paint-order:stroke;stroke:var(--paper);stroke-width:4px;stroke-linejoin:round}
 #map text .c{fill:var(--mut)}
 #map .nb rect{fill:var(--paper);stroke:var(--mut);stroke-dasharray:3 3}

@@ -198,10 +198,10 @@ function regKey(r) {
 const L0 = -5.6, B1 = 51.6, KX = 36 * Math.cos(46.5 * Math.PI / 180), KY = 36, W = 397, H = 378;
 const px = (lon, lat) => [+((lon - L0) * KX).toFixed(1), +((B1 - lat) * KY).toFixed(1)];
 function drawMap(live) {
-  const by = {}, off = {};
+  const by = {}, off = {}, bc = {};
   for (const r of live) {
     const k = regKey(r), n = qty(r);
-    if (k) by[k] = (by[k] || 0) + n;
+    if (k) { by[k] = (by[k] || 0) + n; bc[k] = bc[k] || {}; bc[k][r.couleur] = (bc[k][r.couleur] || 0) + n; }
     else { const why = r.pays && norm(r.pays) !== "france" ? r.pays : "région inconnue"; off[why] = (off[why] || 0) + n; }
   }
   let h = `<path class="fr" d="${FR_PATH}"/>`;
@@ -213,13 +213,27 @@ function drawMap(live) {
       continue;
     }
     const rad = 3 + 2.6 * Math.sqrt(n), dx = side === "l" ? -(rad + 6) : rad + 6;
-    h += `<g class="pt${on}" data-g="${k}"><circle class="halo" cx="${x}" cy="${y}" r="${(rad + 4).toFixed(1)}"/><circle cx="${x}" cy="${y}" r="${rad.toFixed(1)}"/><text x="${x + dx}" y="${y + 4}" text-anchor="${side === "l" ? "end" : "start"}">${esc(nm)} <tspan class="c">${n}</tspan></text></g>`;
+    h += `<g class="pt${on}" data-g="${k}"><circle class="halo" cx="${x}" cy="${y}" r="${(rad + 4).toFixed(1)}"/>${pie(x, y, rad, bc[k], n)}<text x="${x + dx}" y="${y + 4}" text-anchor="${side === "l" ? "end" : "start"}">${esc(nm)} <tspan class="c">${n}</tspan></text></g>`;
   }
   const m = $("map"); m.setAttribute("viewBox", `-30 -6 ${W + 60} ${H + 12}`); m.innerHTML = h;
   const ks = Object.keys(by).sort((a, b) => by[b] - by[a]), mx = Math.max(1, ...ks.map(k => by[k]));
   $("reglist").innerHTML = ks.length ? ks.map(k => `<button type="button" data-g="${k}" aria-pressed="${filt.region === k}"><span class="nm">${esc(REG[k][0])}</span><span class="ct">${plural(by[k], "bouteille")}</span><span class="b2"><i style="width:${(by[k] / mx * 100).toFixed(0)}%"></i></span></button>`).join("") : `<p class="offmap">Aucune bouteille à placer pour l'instant.</p>`;
   const o = Object.entries(off);
   $("offmap").textContent = o.length ? "Hors carte : " + o.map(([k, v]) => k + " (" + v + ")").join(", ") + "." : "";
+}
+// Point en camembert : une part par couleur de vin, dans l'ordre de la légende.
+function pie(x, y, r, counts, total) {
+  const parts = Object.keys(COULEURS).concat([""]).filter(c => counts[c]).map(c => [c, counts[c]]);
+  for (const c in counts) if (!parts.some(p => p[0] === c)) parts.push([c, counts[c]]);
+  if (parts.length === 1) return `<circle class="sl" cx="${x}" cy="${y}" r="${r.toFixed(1)}" style="fill:${col(parts[0][0])}"/>`;
+  let a = -Math.PI / 2, h = "";
+  for (const [c, n] of parts) {
+    const b = a + n / total * 2 * Math.PI, big = b - a > Math.PI ? 1 : 0;
+    const p = t => (x + r * Math.cos(t)).toFixed(1) + "," + (y + r * Math.sin(t)).toFixed(1);
+    h += `<path class="sl" d="M${x},${y}L${p(a)}A${r.toFixed(1)},${r.toFixed(1)} 0 ${big} 1 ${p(b)}Z" style="fill:${col(c)}"/>`;
+    a = b;
+  }
+  return h + `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" class="rim"/>`;
 }
 function pickRegion(e) { const g = e.target.closest("[data-g]"); if (!g) return; filt.region = filt.region === g.dataset.g ? "" : g.dataset.g; render(); }
 
