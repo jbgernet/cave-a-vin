@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1b1718"/><path d="M22 12h20c0 14-2 22-10 24-8-2-10-10-10-24z" fill="#7a1f32"/><path d="M32 36v14M24 52h16" stroke="#f6f3ee" stroke-width="3" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#f6f3ee"/>
+  <clipPath id="bowl"><path d="M168 104h176c6 92-18 168-88 180-70-12-94-88-88-180z"/></clipPath>
+  <rect x="150" y="190" width="212" height="120" fill="#7a1f32" clip-path="url(#bowl)"/>
+  <path d="M168 104h176c6 92-18 168-88 180-70-12-94-88-88-180z" fill="none" stroke="#1b1718" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M256 284v120M196 408h120" fill="none" stroke="#1b1718" stroke-width="12" stroke-linecap="round"/>
+</svg>
