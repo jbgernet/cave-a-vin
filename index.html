@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ma cave à vin</title>
+<meta name="claude:search" content="Inventaire de cave à vin relié à un Google Sheet. On voit ses bouteilles par lieu, on les place sur une carte des régions viticoles, on filtre, on ajuste les quantités, on note les vins bus et on cherche le vin qui va avec un plat. Design sobre sur fond papier, titres en serif, un seul accent bordeaux.">
+<meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131011" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap head">
+  <div>
+    <p class="eyebrow">Inventaire</p>
+    <h1>Ma cave à <em>vin</em></h1>
+    <p class="meta" id="sum">Connexion…</p>
+  </div>
+  <div class="acts">
+    <button class="btn ink" id="addPhoto" type="button">Ajouter par photo</button>
+    <button class="btn ghost" id="addHand" type="button">À la main</button>
+    <button class="btn icon" id="settings" type="button" aria-label="Réglages" title="Réglages"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  </div>
+</header>
+
+<section class="wrap" aria-label="Lieux">
+  <div class="places" id="places"></div>
+  <div class="legend" id="legend"></div>
+</section>
+
+<section class="wrap geo" aria-label="Carte">
+  <div class="mapbox">
+    <p class="label">Carte des régions</p>
+    <svg id="map" role="img" aria-label="Carte des régions viticoles de la cave"></svg>
+  </div>
+  <div>
+    <p class="label">Par région</p>
+    <div class="regions" id="reglist"></div>
+    <p class="offmap" id="offmap"></p>
+  </div>
+</section>
+
+<main class="wrap">
+  <div class="tabs" role="tablist">
+    <button type="button" id="tCave" aria-pressed="true">En cave <span id="nCave"></span></button>
+    <button type="button" id="tArch" aria-pressed="false">Archives <span id="nArch"></span></button>
+  </div>
+
+
+  <div class="filters">
+    <input id="q" type="search" placeholder="Domaine, appellation, cépage…" aria-label="Recherche" autocomplete="off">
+    <select id="fcol" aria-label="Couleur"><option value="">Toutes couleurs</option></select>
+    <select id="sort" aria-label="Tri">
+      <option value="drink">À boire en premier</option>
+      <option value="dom">Domaine</option>
+      <option value="yold">Année, la plus ancienne d'abord</option>
+      <option value="ynew">Année, la plus récente d'abord</option>
+      <option value="app">Appellation</option>
+    </select>
+  </div>
+  <p class="active-filters" id="active"></p>
+
+  <form class="pairing" id="dishF">
+    <label for="dish" class="label">Accord mets-vin</label>
+    <div class="row">
+      <input id="dish" type="search" placeholder="Qu'est-ce que tu manges ? Agneau, huîtres, chocolat…" autocomplete="off">
+      <button type="submit" class="btn ink" id="dishGo">Trouver le vin</button>
+      <button type="button" class="btn ghost" id="dishX" hidden>Effacer</button>
+    </div>
+  </form>
+
+  <div class="list" id="rows"></div>
+  <p class="none" id="none" hidden></p>
+</main>
+
+<footer class="wrap foot"><span>Données : Google Sheet « Cave à vin – Inventaire »</span><a id="sheetLink" target="_blank" rel="noopener">Ouvrir le Sheet</a></footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="dlg">
+  <form id="frm" method="dialog">
+    <div class="dh"><h2 id="dt">Ajouter un vin</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="db">
+      <div class="photo" id="photoBox">
+        <label class="drop" for="files"><b>Choisir 1 à 3 photos</b><span>Étiquette, contre-étiquette, capsule</span></label>
+        <input type="file" id="files" accept="image/*" multiple class="sr">
+        <div class="thumbs" id="thumbs"></div>
+        <button type="button" class="btn ink" id="read" disabled>Lire les étiquettes</button>
+        <p class="note" id="pnote">Claude lit les photos et pré-remplit la fiche. Tu vérifies avant d'enregistrer.</p>
+      </div>
+      <div class="grid" id="fields"></div>
+    </div>
+    <div class="df">
+      <button type="button" class="btn ghost" data-close>Annuler</button>
+      <button type="submit" class="btn ink" id="save">Enregistrer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="tdlg">
+  <form id="tfrm" method="dialog">
+    <div class="dh"><div><h2>Bouteille bue</h2><p class="meta" id="twine"></p></div><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="db"><div class="grid">
+      <label>Note sur 20<input id="t_note" inputmode="decimal" placeholder="16,5"></label>
+      <label>Bue le<input id="t_date" placeholder="jj/mm/aaaa"></label>
+      <label class="full">Dégustation<textarea id="t_txt" placeholder="Nez, bouche, avec quoi, avec qui…"></textarea></label>
+    </div><p class="note" id="tnote"></p></div>
+    <div class="df"><button type="button" class="btn ghost" data-close>Annuler</button><button type="submit" class="btn ink" id="tsave">Enregistrer</button></div>
+  </form>
+</dialog>
+
+<dialog id="sdlg">
+  <form id="sfrm" method="dialog">
+    <div class="dh"><h2>Réglages</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
+    <div class="db"><div class="grid">
+      <label class="full">Adresse du script Google<input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+      <label class="full">Code d'accès<input id="s_code" type="password" autocomplete="current-password"></label>
+    </div><p class="note" id="snote">Ces deux valeurs restent sur cet appareil. Elles se trouvent dans le README du dépôt.</p></div>
+    <div class="df"><button type="button" class="btn ghost" data-close>Annuler</button><button type="submit" class="btn ink">Connecter</button></div>
+  </form>
+</dialog>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
