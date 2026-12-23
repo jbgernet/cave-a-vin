@@ -85,6 +85,15 @@ h1 em{color:var(--accent)}
 .regions button[aria-pressed=true] .b2 i{background:var(--accent)}
 .regions button:hover .b2 i{background:var(--accent)}
 .offmap{color:var(--mut);font-size:13px;margin:14px 0 0}
+.regions .label.sub{margin:28px 0 10px}
+.regions .cty .go{font:400 15px var(--sans);color:var(--mut);margin-left:4px}
+.regions .cty:hover .nm,.regions .cty:hover .go{color:var(--accent)}
+.maphead{display:flex;align-items:center;gap:14px;min-height:18px}
+.maphead .back{all:unset;cursor:pointer;font:500 13px var(--sans);letter-spacing:0;text-transform:none;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.maphead .back:hover{border-color:var(--ink)}
+.maphead span{font:400 26px/1 var(--serif);letter-spacing:0;text-transform:none;color:var(--ink)}
+#map .nb{cursor:pointer}
+#map .nb:hover rect{stroke:var(--accent);stroke-dasharray:none}
 
 /* Onglets, recherche */
 main{padding-bottom:64px}

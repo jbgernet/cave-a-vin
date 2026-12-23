@@ -4,6 +4,7 @@ import json, pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 html = (root / "index.html").read_text(encoding="utf-8")
 css = (root / "style.css").read_text(encoding="utf-8")
+cj = (root / "countries.js").read_text(encoding="utf-8")
 js = (root / "app.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
 demo = ""
 if len(sys.argv) > 2:
@@ -11,5 +12,5 @@ if len(sys.argv) > 2:
 html = html.replace('<link rel="stylesheet" href="style.css">', "<style>\n" + css + "\n</style>")
 import re
 html = re.sub(r'<link rel="(icon|apple-touch-icon|manifest)"[^>]*>\n', "", html)
-html = html.replace('<script src="config.js"></script>\n<script src="app.js"></script>', demo + "<script>\n" + js + "\n</script>")
+html = html.replace('<script src="config.js"></script>\n<script src="countries.js"></script>\n<script src="app.js"></script>', demo + "<script>\n" + cj + "</script>\n<script>\n" + js + "\n</script>")
 pathlib.Path(sys.argv[1]).write_text(html, encoding="utf-8")
