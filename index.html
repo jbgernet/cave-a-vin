@@ -73,7 +73,7 @@
   <p class="none" id="none" hidden></p>
 </main>
 
-<footer class="wrap foot"><span>Données : Google Sheet « Cave à vin – Inventaire »</span><a id="sheetLink" target="_blank" rel="noopener">Ouvrir le Sheet</a></footer>
+<footer class="wrap foot"><span id="srcName"></span><a id="sheetLink" hidden target="_blank" rel="noopener">Ouvrir le Sheet</a></footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -115,7 +115,8 @@
     <div class="db"><div class="grid">
       <label class="full">Adresse du script Google<input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
       <label class="full">Code d'accès<input id="s_code" type="password" autocomplete="current-password"></label>
-    </div><p class="note" id="snote">Ces deux valeurs restent sur cet appareil. Elles se trouvent dans le README du dépôt.</p></div>
+    </div><p class="note" id="snote">Ces deux valeurs restent sur cet appareil. </p>
+    <p class="note"><a href="https://jbgernet.github.io/cave-a-vin/guide.html" target="_blank" rel="noopener">Créer ta propre cave : le guide</a></p></div>
     <div class="df"><button type="button" class="btn ghost" data-close>Annuler</button><button type="submit" class="btn ink">Connecter</button></div>
   </form>
 </dialog>

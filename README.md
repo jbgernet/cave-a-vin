@@ -1,8 +1,11 @@
 # Ma cave à vin
 
 Webapp d'inventaire de vin reliée au Google Sheet « Cave à vin – Inventaire ».
-Trois lieux (Bruxelles, Strasbourg, Hoenheim), carte des régions, recherche, filtres, tri,
-quantités, bouton « Bu » avec note sur 20 et archives, accords mets-vins.
+Lieux propres à chaque cave, carte des régions, recherche, filtres, tri,
+quantités, bouton « Bu » avec note sur 20 et archives.
+
+**Tu veux l'utiliser pour ta propre cave ?** Suis le [guide pas à pas](https://jbgernet.github.io/cave-a-vin/guide.html).
+Tes vins restent dans ton Google Sheet, séparés de toute autre cave.
 
 Le même code tourne à deux endroits :
 
@@ -10,13 +13,13 @@ Le même code tourne à deux endroits :
 |---|---|---|
 | Accès au Sheet | script Google Apps Script gratuit | connecteur Google Sheets de Claude |
 | Ajout par photo | ouvre la version Claude | Claude lit 1 à 3 photos |
-| Accords mets-vins | par mots-clés (colonne « Accords ») | par Claude |
 | Coût | gratuit | inclus dans l'abonnement Claude |
 
 ## Fichiers
 
 - `index.html`, `style.css`, `app.js` : l'app.
-- `config.js` : adresse du script Google (facultatif, on peut aussi la saisir dans les Réglages de l'app).
+- `guide.html` : le guide à envoyer à quelqu'un qui veut créer sa cave.
+- `config.js` : adresse du script de la cave d'origine. Une adresse saisie dans les Réglages de l'app la remplace.
 - `apps-script/Code.gs` : le script à coller dans le Google Sheet.
 - `tools/build_single.py` : assemble l'app en un seul fichier pour la version Claude.
 
@@ -26,8 +29,8 @@ Le même code tourne à deux endroits :
 
 1. Ouvre le Google Sheet, puis **Extensions › Apps Script**.
 2. Remplace tout le contenu de `Code.gs` par celui de [`apps-script/Code.gs`](apps-script/Code.gs), puis enregistre.
-3. Roue dentée **Paramètres du projet › Propriétés du script › Ajouter une propriété** :
-   nom `ACCESS_CODE`, valeur : un code secret de ton choix (une phrase longue, c'est bien).
+3. Recharge le Sheet, puis menu **Cave à vin › Choisir mon code d'accès** (une phrase longue, c'est bien).
+   Le code est gardé dans la propriété de script `ACCESS_CODE`.
 4. **Déployer › Nouveau déploiement**, type **Application Web** :
    - Exécuter en tant que : **Moi**
    - Qui a accès : **Tout le monde**
@@ -50,6 +53,13 @@ Le code est public, mais il ne contient aucun secret : ni le code d'accès, ni r
 
 Ouvre le site, puis **Réglages** (icône en haut à droite) : colle l'URL du script et ton code d'accès.
 Sur iPhone, **Partager › Sur l'écran d'accueil** donne une icône comme une app.
+
+## Plusieurs caves
+
+Le site est le même pour tout le monde. Sans adresse dans les Réglages, il se relie à la cave de `config.js`,
+dont les lieux et les liens sont dans `ORIGINE` (`app.js`). Avec une autre adresse, il demande au script de cette
+cave (action `info`) ses lieux (onglet **Listes**, A2:A20), le nom et le lien de son Sheet.
+Le bouton **Ajouter par photo** n'apparaît que pour la cave d'origine, car il ouvre sa version Claude.
 
 ## Mettre à jour le script
 

@@ -2,9 +2,11 @@
 "use strict";
 // ————— Réglages fixes —————
 const SHEET = "1D6mW1CSDUrdn4PFWr2g_Jg6I2RUNyFAFF_pIE_MoKmc", TAB = "Inventaire";
-const URL_SHEET = "https://docs.google.com/spreadsheets/d/" + SHEET + "/edit";
-const URL_CLAUDE = "https://claude.ai/artifact/4RB47yuKNPi8zfMM2yCD9Q";
-const LIEUX = ["Bruxelles", "Strasbourg", "Hoenheim"];
+// Cave d'origine : celle de config.js et de la version Claude. Les autres caves décrivent
+// elles-mêmes leurs lieux et leur Sheet, via l'action « info » de leur script.
+const ORIGINE = { lieux: ["Bruxelles", "Strasbourg", "Hoenheim"], sheet: "https://docs.google.com/spreadsheets/d/" + SHEET + "/edit", nom: "Cave à vin – Inventaire", claude: "https://claude.ai/artifact/4RB47yuKNPi8zfMM2yCD9Q" };
+const NEUTRE = { lieux: [], sheet: "", nom: "", claude: "" };
+let cave = NEUTRE;
 const COULEURS = { "Rouge": "--rouge", "Blanc": "--blanc", "Rosé": "--rose", "Effervescent": "--eff", "Liquoreux": "--liq", "Orange": "--orange" };
 const FORMATS = ["Bouteille 75 cl", "Demi 37,5 cl", "Magnum 150 cl", "Clavelin 62 cl", "Jéroboam 300 cl", "Litre 100 cl"];
 const F = [["lieu","Lieu"],["domaine","Domaine / Producteur"],["cuvee","Cuvée"],["appellation","Appellation"],["region","Région"],["pays","Pays"],["couleur","Couleur"],["millesime","Millésime"],["cepages","Cépages"],["format","Format"],["quantite","Quantité"],["debut","Boire à partir de"],["fin","Boire avant"],["prix","Prix d'achat (€)"],["notes","Notes"],["ajoute","Ajouté le"],["source","Source"],["accords","Accords mets-vins"],["note","Note (/20)"],["degust","Dégustation"],["bu","Bu le"]];
@@ -49,20 +51,23 @@ function claudeBackend(mcp, sample) {
     readLabels: (prompt, imgs) => sample.json(prompt, { images: imgs }),
   };
 }
+const scriptUrl = () => localStorage.getItem("cave.url") || window.CAVE_CONFIG?.apiUrl || "";
+const estOrigine = () => scriptUrl() === (window.CAVE_CONFIG?.apiUrl || "");
 function scriptBackend() {
-  const url = () => localStorage.getItem("cave.url") || window.CAVE_CONFIG?.apiUrl || "";
+  const url = scriptUrl;
   const call = async (action, payload = {}) => {
     if (!url() || !localStorage.getItem("cave.code")) throw { code: "setup" };
     let r;
     try { r = await fetch(url(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, token: localStorage.getItem("cave.code"), ...payload }) }); }
     catch (e) { throw { code: "network" }; }
     let j; try { j = await r.json(); } catch (e) { throw { code: "network" }; }
-    if (!j.ok) throw { code: j.error === "auth" ? "auth" : j.error === "moved" ? "moved" : "server", message: j.error };
+    if (!j.ok) throw { code: j.error === "auth" ? "auth" : j.error === "moved" ? "moved" : j.error === "setup" ? "nocode" : "server", message: j.error };
     return j.data;
   };
   return {
     kind: "script", ai: false, aiImages: false, call,
     list: () => call("list"),
+    info: () => call("info"),
     update: (row, values, expect) => call("update", { row, values, expect }),
     qty: (row, n, expect) => call("qty", { row, qty: n, expect }),
     append: values => call("append", { values }),
@@ -82,7 +87,8 @@ function demoBackend(data) {
 function errText(e) {
   switch (e?.code) {
     case "setup": return "Indique l'adresse du script Google et ton code d'accès dans les Réglages.";
-    case "auth": return "Code d'accès refusé. Vérifie-le dans les Réglages.";
+    case "auth": return estOrigine() ? "Code d'accès refusé. Vérifie-le dans les Réglages. Si c'est ta propre cave, indique aussi l'adresse de ton script." : "Code d'accès refusé. Vérifie-le dans les Réglages.";
+    case "nocode": return "Ce script n'a pas encore de code d'accès. Dans le Google Sheet : menu Cave à vin, Choisir mon code d'accès.";
     case "network": return "Le script Google ne répond pas. Vérifie ta connexion ou l'adresse du script.";
     case "server": return "Le script Google a renvoyé une erreur : " + (e.message || "");
     case "server_not_connected": return "Le connecteur Google Sheets n'est pas ajouté : ajoute-le dans claude.ai, Paramètres, Connecteurs.";
@@ -97,9 +103,38 @@ function errText(e) {
 let api = null, rows = [], view = "cave", tasting = null, editing = null, mode = "hand", imgs = [];
 const filt = { lieu: "", region: "" };
 
+// Lieux affichés : ceux de la cave, puis ceux qui n'apparaissent que sur des bouteilles.
+function lieux() {
+  return [...new Set([...cave.lieux, ...rows.filter(r => r.lieu && qty(r) > 0).map(r => r.lieu)])];
+}
+function setCave(c) {
+  cave = c;
+  if (filt.lieu && !lieux().includes(filt.lieu)) filt.lieu = "";
+  $("srcName").textContent = c.nom ? `Données : Google Sheet « ${c.nom} »` : "";
+  $("sheetLink").hidden = !c.sheet;
+  if (c.sheet) $("sheetLink").href = c.sheet;
+  // L'ajout par photo passe par la version Claude, propre à la cave d'origine.
+  $("addPhoto").hidden = !!api && !api.aiImages && !c.claude;
+  $("addHand").className = "btn " + ($("addPhoto").hidden ? "ink" : "ghost");
+  $("addHand").textContent = $("addPhoto").hidden ? "Ajouter un vin" : "À la main";
+}
+// Cave reliée à un autre script : son script donne ses lieux et le lien de son Sheet.
+// La dernière réponse est gardée sur l'appareil pour un affichage immédiat.
+function savedInfo() {
+  try { const o = JSON.parse(localStorage.getItem("cave.info")); return o && o.url === scriptUrl() ? o.cave : null; } catch (_) { return null; }
+}
+async function loadInfo() {
+  if (api.kind !== "script" || estOrigine()) return;
+  const url = scriptUrl();
+  let i; try { i = await api.info(); } catch (_) { return; } // l'erreur utile vient de « list »
+  if (url !== scriptUrl()) return; // la cave a changé pendant la réponse
+  const c = { ...NEUTRE, lieux: (Array.isArray(i?.lieux) ? i.lieux : []).map(String), nom: String(i?.nom || ""), sheet: /^https:\/\/docs\.google\.com\//.test(i?.sheet) ? i.sheet : "" };
+  localStorage.setItem("cave.info", JSON.stringify({ url, cave: c }));
+  setCave(c);
+}
 async function load() {
   try {
-    const v = await api.list();
+    const [v] = await Promise.all([api.list(), loadInfo()]);
     rows = v.slice(1).map((a, i) => { const o = { _row: i + 2 }; K.forEach((k, j) => o[k] = a[j] ?? ""); return o; }).filter(o => o.domaine || o.cuvee || o.appellation);
     toast(""); render();
   } catch (e) { toast(errText(e), true); render(); }
@@ -118,11 +153,13 @@ async function guarded(fn) {
 function render() {
   const live = rows.filter(r => qty(r) > 0), arch = view === "arch";
   const tot = live.reduce((s, r) => s + qty(r), 0);
-  $("sum").innerHTML = api ? `${plural(tot, "bouteille")} · ${plural(live.length, "référence")} · <a href="${URL_SHEET}" target="_blank" rel="noopener">Google Sheet</a>` : "";
+  $("sum").innerHTML = api ? `${plural(tot, "bouteille")} · ${plural(live.length, "référence")}${cave.sheet ? ` · <a href="${esc(cave.sheet)}" target="_blank" rel="noopener">Google Sheet</a>` : ""}` : "";
   $("nCave").textContent = live.length || "";
   $("nArch").textContent = rows.length - live.length || "";
 
-  $("places").innerHTML = LIEUX.map(l => {
+  const ls = lieux();
+  $("places").dataset.n = ls.length > 4 ? "x" : ls.length;
+  $("places").innerHTML = ls.map(l => {
     const rs = live.filter(r => r.lieu === l), n = rs.reduce((s, r) => s + qty(r), 0);
     const by = {}; rs.forEach(r => by[r.couleur] = (by[r.couleur] || 0) + qty(r));
     const bar = Object.keys(COULEURS).concat([""]).filter(c => by[c]).map(c => `<i style="--c:${col(c)};flex:${by[c]}"></i>`).join("");
@@ -339,7 +376,7 @@ async function setQty(rowN, delta) {
 // ————— Fiche vin —————
 function field(k, l, v) {
   if (k === "lieu" || k === "couleur" || k === "format") {
-    const opts = k === "lieu" ? LIEUX : k === "couleur" ? Object.keys(COULEURS) : FORMATS;
+    const opts = k === "lieu" ? lieux() : k === "couleur" ? Object.keys(COULEURS) : FORMATS;
     let all = v && !opts.includes(v) ? [v, ...opts] : opts; if (k === "couleur") all = ["", ...all];
     return `<label>${l}<select id="f_${k}">${all.map(o => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o || "À préciser")}</option>`).join("")}</select></label>`;
   }
@@ -350,14 +387,14 @@ function field(k, l, v) {
 const fill = o => $("fields").innerHTML = F.filter(([k]) => !HIDDEN.includes(k)).map(([k, l]) => field(k, l, o[k] ?? "")).join("");
 function openDlg(m, r) {
   if (m === "photo" && !api?.aiImages) {
-    if (api?.kind === "script") { window.open(URL_CLAUDE, "_blank", "noopener"); toast("L'ajout par photo se fait dans la version Claude de l'app."); }
+    if (api?.kind === "script") { window.open(cave.claude, "_blank", "noopener"); toast("L'ajout par photo se fait dans la version Claude de l'app."); }
     else toast("La lecture des photos n'est pas disponible ici.", true);
     return;
   }
   mode = m; editing = r || null; imgs = []; $("thumbs").innerHTML = ""; $("files").value = ""; $("read").disabled = true;
   $("photoBox").hidden = m !== "photo";
   $("dt").textContent = r ? "Modifier ce vin" : m === "photo" ? "Ajouter par photo" : "Ajouter un vin";
-  fill(r || { lieu: filt.lieu || "Bruxelles", couleur: "Rouge", format: "Bouteille 75 cl", quantite: "1" });
+  fill(r || { lieu: filt.lieu || lieux()[0] || "Maison", couleur: "Rouge", format: "Bouteille 75 cl", quantite: "1" });
   $("pnote").textContent = "Claude lit les photos et pré-remplit la fiche. Tu vérifies avant d'enregistrer.";
   $("dlg").showModal();
 }
@@ -425,22 +462,22 @@ async function saveTaste(ev) {
 
 // ————— Réglages (version GitHub) —————
 function openSettings() {
-  $("s_url").value = localStorage.getItem("cave.url") || window.CAVE_CONFIG?.apiUrl || "";
+  $("s_url").value = localStorage.getItem("cave.url") || "";
   $("s_code").value = localStorage.getItem("cave.code") || "";
-  $("snote").textContent = "Ces deux valeurs restent sur cet appareil.";
+  $("snote").textContent = "Ces deux valeurs restent sur cet appareil. Sans adresse, l'app se relie à la cave d'origine.";
   $("sdlg").showModal();
 }
 async function saveSettings(ev) {
   ev.preventDefault();
-  localStorage.setItem("cave.url", $("s_url").value.trim());
+  const u = $("s_url").value.trim();
+  if (u) localStorage.setItem("cave.url", u); else localStorage.removeItem("cave.url");
   localStorage.setItem("cave.code", $("s_code").value.trim());
   $("snote").textContent = "Connexion…";
-  try { await api.call("ping"); $("sdlg").close(); load(); }
+  try { await api.call("ping"); $("sdlg").close(); rows = []; setCave(estOrigine() ? ORIGINE : savedInfo() || NEUTRE); render(); load(); }
   catch (e) { $("snote").textContent = errText(e); }
 }
 
 // ————— Événements —————
-$("sheetLink").href = URL_SHEET;
 $("fcol").innerHTML += Object.keys(COULEURS).map(c => `<option>${esc(c)}</option>`).join("");
 $("places").addEventListener("click", e => { const b = e.target.closest(".place"); if (!b) return; filt.lieu = filt.lieu === b.dataset.l ? "" : b.dataset.l; render(); });
 $("active").addEventListener("click", e => { const b = e.target.closest("[data-clear]"); if (!b) return; filt[b.dataset.clear] = ""; render(); });
@@ -474,15 +511,16 @@ $("files").addEventListener("change", async e => {
 // ————— Démarrage —————
 render();
 (async () => {
-  if (window.CAVE_DEMO) { api = demoBackend(window.CAVE_DEMO); $("settings").hidden = true; return load(); }
+  if (window.CAVE_DEMO) { api = demoBackend(window.CAVE_DEMO); setCave(ORIGINE); $("settings").hidden = true; return load(); }
   if (window.claude?.use) {
     let mcp = null, sample = null;
     try { const s = await window.claude.use("sample"); if (s) { const lim = await s.limits?.().catch(() => null); sample = (!lim || lim.images) ? s : null; } } catch (_) { }
     try { mcp = await window.claude.use("mcp"); } catch (_) { }
-    if (mcp) { api = claudeBackend(mcp, sample); $("settings").hidden = true; return load(); }
+    if (mcp) { api = claudeBackend(mcp, sample); setCave(ORIGINE); $("settings").hidden = true; return load(); }
   }
   api = scriptBackend();
   if (!localStorage.getItem("cave.code") || !(localStorage.getItem("cave.url") || window.CAVE_CONFIG?.apiUrl)) { $("sum").textContent = "Pas encore relié au Google Sheet."; openSettings(); return; }
+  setCave(estOrigine() ? ORIGINE : savedInfo() || NEUTRE); render();
   $("addPhoto").title = "S'ouvre dans la version Claude de l'app";
   load();
 })();
