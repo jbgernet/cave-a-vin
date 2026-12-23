@@ -2,11 +2,30 @@
  * Cave à vin : petit serveur gratuit qui relie la webapp (GitHub Pages) au Google Sheet.
  * À coller dans le Google Sheet : Extensions › Apps Script. Voir le README pour la mise en route.
  *
- * Réglage obligatoire (Paramètres du projet › Propriétés du script) :
- *   ACCESS_CODE = un code secret de ton choix, que tu taperas une fois par appareil dans l'app.
+ * Réglage obligatoire : un code d'accès de ton choix, que tu taperas une fois par appareil dans l'app.
+ * Dans le Google Sheet, menu « Cave à vin » › « Choisir mon code d'accès ».
+ * Il est gardé dans la propriété de script ACCESS_CODE, jamais dans le Sheet.
  */
 const TAB = 'Inventaire';
 const NCOL = 21; // colonnes A à U
+const LISTES = 'Listes'; // lieux de la cave en A2:A20
+const CODE_MIN = 8;
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Cave à vin')
+    .addItem('Choisir mon code d\'accès', 'choisirCode')
+    .addToUi();
+}
+
+function choisirCode() {
+  const ui = SpreadsheetApp.getUi();
+  const rep = ui.prompt('Code d\'accès', 'Choisis un code d\'au moins ' + CODE_MIN + ' caractères. Une phrase longue, c\'est bien. Il remplace l\'ancien.', ui.ButtonSet.OK_CANCEL);
+  if (rep.getSelectedButton() !== ui.Button.OK) return;
+  const code = rep.getResponseText().trim();
+  if (code.length < CODE_MIN) { ui.alert('Code trop court : il faut au moins ' + CODE_MIN + ' caractères. Rien n\'a été changé.'); return; }
+  PropertiesService.getScriptProperties().setProperty('ACCESS_CODE', code);
+  ui.alert('Code enregistré. Tu le taperas une fois sur chaque appareil, dans les Réglages de l\'app.');
+}
 
 function doGet() {
   return out({ ok: true, data: 'Cave à vin : le script est en ligne.' });
@@ -40,6 +59,11 @@ function route(req) {
   switch (req.action) {
     case 'ping':
       return 'ok';
+    case 'info': {
+      const ss = SpreadsheetApp.getActiveSpreadsheet(), li = ss.getSheetByName(LISTES);
+      const lieux = li ? li.getRange('A2:A20').getDisplayValues().map(function (r) { return r[0].trim(); }).filter(String) : [];
+      return { nom: ss.getName(), sheet: ss.getUrl(), lieux: lieux };
+    }
     case 'list': {
       const sh = sheet(), n = sh.getLastRow();
       return n < 1 ? [] : sh.getRange(1, 1, n, NCOL).getDisplayValues();
