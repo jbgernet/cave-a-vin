@@ -9,7 +9,7 @@ const COULEURS = { "Rouge": "--rouge", "Blanc": "--blanc", "Rosé": "--rose", "E
 const FORMATS = ["Bouteille 75 cl", "Demi 37,5 cl", "Magnum 150 cl", "Clavelin 62 cl", "Jéroboam 300 cl", "Litre 100 cl"];
 const F = [["lieu","Lieu"],["domaine","Domaine / Producteur"],["cuvee","Cuvée"],["appellation","Appellation"],["region","Région"],["pays","Pays"],["couleur","Couleur"],["millesime","Millésime"],["cepages","Cépages"],["format","Format"],["quantite","Quantité"],["debut","Boire à partir de"],["fin","Boire avant"],["prix","Prix d'achat (€)"],["notes","Notes"],["ajoute","Ajouté le"],["source","Source"],["accords","Accords mets-vins"],["note","Note (/20)"],["degust","Dégustation"],["bu","Bu le"]];
 const K = F.map(f => f[0]);
-const YEAR = new Date().getFullYear();
+const HIDDEN = ["ajoute", "source", "debut", "fin", "accords"]; // gardés dans le Sheet, plus affichés
 
 // ————— Outils —————
 const $ = id => document.getElementById(id);
@@ -47,7 +47,6 @@ function claudeBackend(mcp, sample) {
     async qty(row, n, expect) { await guard(row, expect); await mcp.callTool(GS, "update_values", { spreadsheetId: SHEET, range: `${TAB}!K${row}`, values: [[n]] }); },
     async append(values) { await mcp.callTool(GS, "append_values", { spreadsheetId: SHEET, range: TAB + "!A1", values: [values] }); },
     readLabels: (prompt, imgs) => sample.json(prompt, { images: imgs }),
-    pair: prompt => sample.json(prompt, { modelTier: "quick" }),
   };
 }
 function scriptBackend() {
@@ -95,7 +94,7 @@ function errText(e) {
 }
 
 // ————— État —————
-let api = null, rows = [], view = "cave", pair = null, pairCache = {}, tasting = null, editing = null, mode = "hand", imgs = [];
+let api = null, rows = [], view = "cave", tasting = null, editing = null, mode = "hand", imgs = [];
 const filt = { lieu: "", region: "" };
 
 async function load() {
@@ -113,16 +112,6 @@ async function guarded(fn) {
     else toast(errText(e), true);
     return false;
   }
-}
-
-// ————— Fenêtre de dégustation —————
-function drink(r) {
-  const d = num(r.debut), f = num(r.fin);
-  if (d && YEAR < d) return ["young", "Attendre " + d, d * 10];
-  if (f && YEAR > f) return ["old", "Passé " + f + " ?", 0];
-  if (f && YEAR >= f - 1) return ["hurry", "À boire avant " + f, f * 10];
-  if (d || f) return ["go", "À point" + (f ? " · jusqu'en " + f : ""), (f || YEAR + 5) * 10 + 1];
-  return ["", "", 99999];
 }
 
 // ————— Rendu —————
@@ -149,7 +138,7 @@ function render() {
 
   const q = norm($("q").value.trim()), fc = $("fcol").value, s = $("sort").value;
   $("tCave").setAttribute("aria-pressed", !arch); $("tArch").setAttribute("aria-pressed", arch);
-  $("sort").hidden = arch; $("dishF").hidden = arch;
+  $("sort").hidden = arch;
   const chips = [];
   if (filt.lieu) chips.push(`<button type="button" data-clear="lieu">${esc(filt.lieu)} ×</button>`);
   if (filt.region) chips.push(`<button type="button" data-clear="region">${esc(REG[filt.region][0])} ×</button>`);
@@ -157,26 +146,24 @@ function render() {
 
   let list = rows.filter(r => (arch ? qty(r) === 0 : qty(r) > 0) && (!filt.lieu || r.lieu === filt.lieu) && (!filt.region || regKey(r) === filt.region) && (!fc || r.couleur === fc) && (!q || K.some(k => norm(r[k]).includes(q))));
   const dkey = r => { const m = String(r.bu).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? -(+m[3] * 10000 + +m[2] * 100 + +m[1]) : 0; };
-  const key = arch ? dkey : { drink: r => drink(r)[2], dom: r => norm(r.domaine), yold: r => num(r.millesime) || 99999, ynew: r => -(num(r.millesime) || -99999), app: r => norm(r.appellation) }[s];
+  const key = arch ? dkey : { dom: r => norm(r.domaine), yold: r => num(r.millesime) || 99999, ynew: r => -(num(r.millesime) || -99999), app: r => norm(r.appellation) }[s];
   list.sort((a, b) => {
-    if (pair && !arch) { const pa = pair.has(a._row) ? pair.get(a._row).i : 999, pb = pair.has(b._row) ? pair.get(b._row).i : 999; if (pa !== pb) return pa - pb; }
     const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0;
   });
 
   $("none").hidden = list.length > 0;
   $("none").textContent = !api ? "" : arch ? "Aucune bouteille bue pour l'instant." : "Aucune bouteille ne correspond.";
   const name = r => `<div class="w"><b><i class="dot" style="--c:${col(r.couleur)}"></i>${esc(r.domaine || r.appellation)}</b><small>${esc([r.cuvee, r.appellation, norm(r.appellation).includes(norm(r.region)) ? "" : r.region].filter(Boolean).join(" · "))}</small>`
-    + (!arch && (r.accords || r.note) ? `<div class="x2">${r.accords ? "Avec " + esc(r.accords.charAt(0).toLowerCase() + r.accords.slice(1)) : ""}${r.accords && r.note ? " · " : ""}${r.note ? `<em>dernière note ${esc(r.note)}/20</em>` : ""}</div>` : "")
-    + (pair && !arch && pair.has(r._row) ? `<span class="pair">${esc(pair.get(r._row).why)}</span>` : "") + `</div>`;
+    + (!arch && r.note ? `<div class="x2"><em>dernière note ${esc(r.note)}/20</em></div>` : "")
+    + `</div>`;
   const head = arch
     ? `<div class="wine arch hd"><span>Vin</span><span>Année</span><span>Lieu</span><span>Bue le</span><span>Note</span><span>Dégustation</span><span></span></div>`
-    : `<div class="wine hd"><span>Vin</span><span>Année</span><span>Lieu</span><span>À boire</span><span>Quantité</span><span></span></div>`;
+    : `<div class="wine hd"><span>Vin</span><span>Année</span><span>Lieu</span><span>Quantité</span><span></span></div>`;
   $("rows").innerHTML = (list.length ? head : "") + list.map(r => {
     const yr = `<span class="yr" data-loc="${esc(r.lieu)}">${esc(r.millesime || "NM")}</span><span class="loc">${esc(r.lieu)}</span>`;
     if (arch) return `<div class="wine arch">${name(r)}${yr}<span class="when loc">${esc(r.bu)}</span><span class="score">${r.note ? esc(r.note) + "<small>/20</small>" : ""}</span><span class="cmt">${esc(r.degust)}</span>
       <span class="ra"><button type="button" class="btn ghost" data-e="${r._row}">Modifier</button><button type="button" class="btn ghost" data-q="1" data-r="${r._row}">Remettre en cave</button></span></div>`;
-    const d = drink(r);
-    return `<div class="wine">${name(r)}${yr}<span class="dw ${d[0]}">${esc(d[1])}</span>
+    return `<div class="wine">${name(r)}${yr}
       <span><span class="qty"><button type="button" data-q="-1" data-r="${r._row}" aria-label="Retirer une bouteille sans la noter">−</button><output>${qty(r)}</output><button type="button" data-q="1" data-r="${r._row}" aria-label="Ajouter une bouteille">+</button></span></span>
       <span class="ra"><button type="button" class="btn ink" data-b="${r._row}">Bu</button><button type="button" class="btn ghost" data-e="${r._row}">Modifier</button></span></div>`;
   }).join("");
@@ -258,7 +245,7 @@ function field(k, l, v) {
   const t = ["millesime", "quantite", "debut", "fin"].includes(k) ? ' inputmode="numeric"' : k === "prix" || k === "note" ? ' inputmode="decimal"' : "";
   return `<label>${l}<input id="f_${k}"${t} value="${esc(v)}"></label>`;
 }
-const fill = o => $("fields").innerHTML = F.filter(([k]) => k !== "ajoute" && k !== "source").map(([k, l]) => field(k, l, o[k] ?? "")).join("");
+const fill = o => $("fields").innerHTML = F.filter(([k]) => !HIDDEN.includes(k)).map(([k, l]) => field(k, l, o[k] ?? "")).join("");
 function openDlg(m, r) {
   if (m === "photo" && !api?.aiImages) {
     if (api?.kind === "script") { window.open(URL_CLAUDE, "_blank", "noopener"); toast("L'ajout par photo se fait dans la version Claude de l'app."); }
@@ -279,7 +266,7 @@ async function shrink(file) {
   return await new Promise(res => c.toBlob(res, "image/jpeg", .85));
 }
 const LABEL_PROMPT = n => `Tu es sommelier. Ces ${n} photo(s) montrent la même bouteille de vin (étiquette, contre-étiquette, capsule). Extrais les informations et réponds UNIQUEMENT par un objet JSON avec ces clés (chaînes, vide si inconnu) :
-domaine, cuvee, appellation, region (région viticole, ex. Bourgogne, Alsace, Bordeaux), pays, couleur (exactement une de : Rouge, Blanc, Rosé, Effervescent, Liquoreux, Orange), millesime (année sur 4 chiffres ou vide), cepages (séparés par des virgules ; déduis-les de l'appellation si l'étiquette ne les donne pas), format (une de : ${FORMATS.join(", ")}), debut et fin (années de la fenêtre de dégustation idéale), accords (trois idées de plats séparées par des virgules), notes (une phrase courte : classement, degré, mentions utiles ; écris « selon l'étiquette » si la fenêtre vient de l'étiquette, sinon « Fenêtre estimée »).`;
+domaine, cuvee, appellation, region (région viticole, ex. Bourgogne, Alsace, Bordeaux), pays, couleur (exactement une de : Rouge, Blanc, Rosé, Effervescent, Liquoreux, Orange), millesime (année sur 4 chiffres ou vide), cepages (séparés par des virgules ; déduis-les de l'appellation si l'étiquette ne les donne pas), format (une de : ${FORMATS.join(", ")}), notes (une phrase courte : classement, degré, mentions utiles).`;
 async function readLabels() {
   if (!api?.aiImages || !imgs.length) return;
   $("read").disabled = true; $("pnote").textContent = "Lecture des étiquettes…";
@@ -334,34 +321,6 @@ async function saveTaste(ev) {
   if (ok) { $("tdlg").close(); await load(); toast(qty(o) === 0 ? "Dégustation enregistrée. Le vin passe dans les Archives." : "Dégustation enregistrée."); }
 }
 
-// ————— Accords mets-vins —————
-const SYN = { "viande rouge":["boeuf","agneau","gibier","daube","grillade","barbecue","pigeon","coq au vin","goulash","cassoulet","travers","burger","viandes grillees"], "viande blanche":["volaille","poulet","viandes blanches","porc","quiche","andouillette"], "volaille":["volaille","poulet","pigeon"], "poisson":["poisson","fruits de mer","crustace","huitre","bouillabaisse","sushi"], "fruits de mer":["fruits de mer","crustace","huitre","poisson"], "fromage":["fromage","comte","munster","chevre","roquefort","pate pressee"], "chocolat":["chocolat"], "dessert":["dessert","fruits","chocolat","melon"], "aperitif":["aperitif","gougere"], "epice":["epice","curry","thai","asiatique","tajine"], "asiatique":["asiatique","thai","curry","sushi"], "charcuterie":["charcuterie","andouillette","tarte flambee"] };
-function localPair(dish) {
-  const d = norm(dish); let terms = [];
-  for (const k in SYN) if (d.includes(k)) terms = terms.concat(SYN[k]);
-  terms = [...new Set(terms.concat(d.split(/[\s,]+/).filter(w => w.length > 3).map(w => w.replace(/s$/, ""))))];
-  const sc = rows.filter(r => qty(r) > 0).map(r => { const a = norm(r.accords); const hit = terms.filter(t => a.includes(t)); return { r, n: hit.length, hit }; }).filter(x => x.n).sort((a, b) => b.n - a.n);
-  return new Map(sc.slice(0, 8).map((x, i) => [x.r._row, { i, why: "Va avec : " + x.hit.slice(0, 2).join(", ") }]));
-}
-async function findPair(ev) {
-  ev.preventDefault(); const dish = $("dish").value.trim(); if (!dish) { clearPair(); return; }
-  view = "cave"; const key = norm(dish);
-  if (pairCache[key]) { pair = pairCache[key]; showPair(dish); return; }
-  $("dishGo").disabled = true;
-  let m = null;
-  if (api?.ai) {
-    toast("Je cherche les vins qui vont avec « " + dish + " »…");
-    const live = rows.filter(r => qty(r) > 0).map(r => ({ id: r._row, vin: [r.domaine, r.cuvee, r.appellation, r.couleur, r.millesime, r.cepages].filter(Boolean).join(" | "), accords: r.accords }));
-    const prompt = `Tu es sommelier. Plat ou type de plat : « ${dish} ». Voici les vins disponibles (JSON) : ${JSON.stringify(live)}
-Choisis les vins qui s'accordent bien avec ce plat (entre 1 et 8, du meilleur au moins bon ; aucun si rien ne va). Réponds UNIQUEMENT par un tableau JSON : [{"id": nombre, "why": "raison en 8 mots maximum"}].`;
-    try { const a = await api.pair(prompt); if (Array.isArray(a)) { m = new Map(); a.forEach((x, i) => { if (rows.some(r => r._row === +x.id)) m.set(+x.id, { i, why: String(x.why || "") }); }); } } catch (e) { }
-  }
-  if (!m) m = localPair(dish);
-  pair = pairCache[key] = m; $("dishGo").disabled = false; showPair(dish);
-}
-function showPair(dish) { $("dishX").hidden = false; toast(pair.size ? `${plural(pair.size, "vin")} conseillé${pair.size > 1 ? "s" : ""} avec « ${dish} », en tête de liste.` : `Aucun vin de la cave ne va vraiment avec « ${dish} ».`); render(); }
-function clearPair() { pair = null; $("dish").value = ""; $("dishX").hidden = true; toast(""); render(); }
-
 // ————— Réglages (version GitHub) —————
 function openSettings() {
   $("s_url").value = localStorage.getItem("cave.url") || window.CAVE_CONFIG?.apiUrl || "";
@@ -394,8 +353,6 @@ $("rows").addEventListener("click", e => {
 ["q", "fcol", "sort"].forEach(id => $(id).addEventListener("input", render));
 $("tCave").addEventListener("click", () => { view = "cave"; render(); });
 $("tArch").addEventListener("click", () => { view = "arch"; render(); });
-$("dishF").addEventListener("submit", findPair);
-$("dishX").addEventListener("click", clearPair);
 $("addPhoto").addEventListener("click", () => openDlg("photo"));
 $("addHand").addEventListener("click", () => openDlg("hand"));
 $("settings").addEventListener("click", openSettings);

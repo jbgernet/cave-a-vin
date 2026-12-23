@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ma cave à vin</title>
-<meta name="claude:search" content="Inventaire de cave à vin relié à un Google Sheet. On voit ses bouteilles par lieu, on les place sur une carte des régions viticoles, on filtre, on ajuste les quantités, on note les vins bus et on cherche le vin qui va avec un plat. Design sobre sur fond papier, titres en serif, un seul accent bordeaux.">
+<meta name="claude:search" content="Inventaire de cave à vin relié à un Google Sheet. On voit ses bouteilles par lieu, on les place sur une carte des régions viticoles, on filtre, on ajuste les quantités, et on note les vins bus. Design sobre sur fond papier, titres en serif, un seul accent bordeaux.">
 <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131011" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -60,7 +60,6 @@
     <input id="q" type="search" placeholder="Domaine, appellation, cépage…" aria-label="Recherche" autocomplete="off">
     <select id="fcol" aria-label="Couleur"><option value="">Toutes couleurs</option></select>
     <select id="sort" aria-label="Tri">
-      <option value="drink">À boire en premier</option>
       <option value="dom">Domaine</option>
       <option value="yold">Année, la plus ancienne d'abord</option>
       <option value="ynew">Année, la plus récente d'abord</option>
@@ -69,14 +68,6 @@
   </div>
   <p class="active-filters" id="active"></p>
 
-  <form class="pairing" id="dishF">
-    <label for="dish" class="label">Accord mets-vin</label>
-    <div class="row">
-      <input id="dish" type="search" placeholder="Qu'est-ce que tu manges ? Agneau, huîtres, chocolat…" autocomplete="off">
-      <button type="submit" class="btn ink" id="dishGo">Trouver le vin</button>
-      <button type="button" class="btn ghost" id="dishX" hidden>Effacer</button>
-    </div>
-  </form>
 
   <div class="list" id="rows"></div>
   <p class="none" id="none" hidden></p>
