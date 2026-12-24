@@ -150,12 +150,14 @@ async function guarded(fn) {
 }
 
 // ————— Rendu —————
+// Un vin goûté est dans les Archives, même s'il en reste en cave.
+const goute = r => qty(r) === 0 || [r.note, r.degust, r.bu].some(v => String(v).trim());
 function render() {
   const live = rows.filter(r => qty(r) > 0), arch = view === "arch";
   const tot = live.reduce((s, r) => s + qty(r), 0);
   $("sum").innerHTML = api ? `${plural(tot, "bouteille")} · ${plural(live.length, "référence")}${cave.sheet ? ` · <a href="${esc(cave.sheet)}" target="_blank" rel="noopener">Google Sheet</a>` : ""}` : "";
   $("nCave").textContent = live.length || "";
-  $("nArch").textContent = rows.length - live.length || "";
+  $("nArch").textContent = rows.filter(goute).length || "";
 
   const ls = lieux();
   $("places").dataset.n = ls.length > 4 ? "x" : ls.length;
@@ -181,7 +183,7 @@ function render() {
   if (filt.region) chips.push(`<button type="button" data-clear="region">${esc(regName(filt.region))} ×</button>`);
   $("active").innerHTML = chips.length ? "Filtres : " + chips.join("") : "";
 
-  let list = rows.filter(r => (arch ? qty(r) === 0 : qty(r) > 0) && (!filt.lieu || r.lieu === filt.lieu) && inRegion(r) && (!fc || r.couleur === fc) && (!q || K.some(k => norm(r[k]).includes(q))));
+  let list = rows.filter(r => (arch ? goute(r) : qty(r) > 0) && (!filt.lieu || r.lieu === filt.lieu) && inRegion(r) && (!fc || r.couleur === fc) && (!q || K.some(k => norm(r[k]).includes(q))));
   const dkey = r => { const m = String(r.bu).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? -(+m[3] * 10000 + +m[2] * 100 + +m[1]) : 0; };
   const key = arch ? dkey : { dom: r => norm(r.domaine), yold: r => num(r.millesime) || 99999, ynew: r => -(num(r.millesime) || -99999), app: r => norm(r.appellation) }[s];
   list.sort((a, b) => {
@@ -189,9 +191,11 @@ function render() {
   });
 
   $("none").hidden = list.length > 0;
-  $("none").textContent = !api ? "" : arch ? "Aucune bouteille bue pour l'instant." : "Aucune bouteille ne correspond.";
+  $("none").textContent = !api ? "" : arch ? rows.some(goute) ? "Aucune dégustation ne correspond." : "Aucune bouteille bue pour l'instant." : "Aucune bouteille ne correspond.";
   const name = r => `<div class="w"><b><i class="dot" style="--c:${col(r.couleur)}"></i>${esc(r.domaine || r.appellation)}</b><small>${esc([r.cuvee, r.appellation, norm(r.appellation).includes(norm(r.region)) ? "" : r.region].filter(Boolean).join(" · "))}</small>`
     + (!arch && r.note ? `<div class="x2"><em>dernière note ${esc(r.note)}/20</em></div>` : "")
+    + (!arch && r.degust ? `<div class="cmt">${esc(r.degust)}</div>` : "")
+    + (arch && qty(r) > 0 ? `<div class="x2"><em>encore ${plural(qty(r), "bouteille")} en cave</em></div>` : "")
     + `</div>`;
   const head = arch
     ? `<div class="wine arch hd"><span>Vin</span><span>Année</span><span>Lieu</span><span>Bue le</span><span>Note</span><span>Dégustation</span><span></span></div>`
@@ -199,7 +203,7 @@ function render() {
   $("rows").innerHTML = (list.length ? head : "") + list.map(r => {
     const yr = `<span class="yr" data-loc="${esc(r.lieu)}">${esc(r.millesime || "NM")}</span><span class="loc">${esc(r.lieu)}</span>`;
     if (arch) return `<div class="wine arch">${name(r)}${yr}<span class="when loc">${esc(r.bu)}</span><span class="score">${r.note ? esc(r.note) + "<small>/20</small>" : ""}</span><span class="cmt">${esc(r.degust)}</span>
-      <span class="ra"><button type="button" class="btn ghost" data-e="${r._row}">Modifier</button><button type="button" class="btn ghost" data-q="1" data-r="${r._row}">Remettre en cave</button></span></div>`;
+      <span class="ra"><button type="button" class="btn ghost" data-e="${r._row}">Modifier</button>${qty(r) ? "" : `<button type="button" class="btn ghost" data-q="1" data-r="${r._row}">Remettre en cave</button>`}</span></div>`;
     return `<div class="wine">${name(r)}${yr}
       <span><span class="qty"><button type="button" data-q="-1" data-r="${r._row}" aria-label="Retirer une bouteille sans la noter">−</button><output>${qty(r)}</output><button type="button" data-q="1" data-r="${r._row}" aria-label="Ajouter une bouteille">+</button></span></span>
       <span class="ra"><button type="button" class="btn ink" data-b="${r._row}">Bu</button><button type="button" class="btn ghost" data-e="${r._row}">Modifier</button></span></div>`;
@@ -443,7 +447,7 @@ async function save(ev) {
 function openTaste(r) {
   tasting = r; $("twine").textContent = [r.domaine, r.cuvee, r.millesime].filter(Boolean).join(" · ");
   $("t_note").value = ""; $("t_txt").value = ""; $("t_date").value = today();
-  $("tnote").textContent = qty(r) > 1 ? `Il restera ${plural(qty(r) - 1, "bouteille")} en cave.` : "C'était la dernière : le vin passera dans les Archives.";
+  $("tnote").textContent = qty(r) > 1 ? `Il restera ${plural(qty(r) - 1, "bouteille")} en cave. Ta note sera aussi dans les Archives.` : "C'était la dernière : le vin passera dans les Archives.";
   $("tdlg").showModal();
 }
 async function saveTaste(ev) {
