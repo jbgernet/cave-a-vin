@@ -167,7 +167,15 @@ dialog::backdrop{background:#0d0a0b8c;backdrop-filter:blur(2px)}
 .thumbs:empty{margin:6px 0}
 .thumbs img{height:88px;border-radius:8px}
 .note{font-size:13px;color:var(--mut);margin:10px 0 0}
-.df{display:flex;justify-content:flex-end;gap:8px;padding:14px 24px 22px}
+.macave{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.macave .btn{margin-top:14px}
+.lieux{font-size:12px;font-weight:500;color:var(--mut)}
+.lieux div{display:grid;gap:8px;margin-top:6px}
+.google{margin-top:20px;font-size:13px;color:var(--mut)}
+.google summary{cursor:pointer}
+.google .grid{margin-top:12px}
+.del{margin-right:auto;color:var(--late)}
+.df{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:14px 24px 22px}
 
 /* Téléphone */
 @media(max-width:860px){

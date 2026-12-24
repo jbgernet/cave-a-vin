@@ -30,9 +30,11 @@ function toast(t, err) {
   if (!err) toastT = setTimeout(() => el.hidden = true, 4500);
 }
 
-// ————— Accès aux données : deux « moteurs » —————
+// ————— Accès aux données : trois « moteurs » —————
 // 1) Dans Claude (artifact) : connecteur Google Sheets + IA de Claude.
 // 2) Sur GitHub Pages : script Google Apps Script attaché au Sheet (gratuit), sans IA.
+// 3) Sur GitHub Pages, cave partagée : serveur du dossier « serveur », sans Google Sheet ni IA.
+//    C'est la forme du code (CAVE-XXXX-…) qui choisit entre 2 et 3.
 const Moved = { code: "moved" };
 function claudeBackend(mcp, sample) {
   const GS = "Google Sheets";
@@ -52,17 +54,52 @@ function claudeBackend(mcp, sample) {
   };
 }
 const scriptUrl = () => localStorage.getItem("cave.url") || window.CAVE_CONFIG?.apiUrl || "";
-const estOrigine = () => scriptUrl() === (window.CAVE_CONFIG?.apiUrl || "");
-function scriptBackend() {
-  const url = scriptUrl;
+const codeActuel = () => localStorage.getItem("cave.code") || "";
+const codePartage = c => /^CAVE[2-9A-HJKMNP-Z]{16}$/.test(String(c).toUpperCase().replace(/[^A-Z0-9]/g, ""));
+const partagee = () => codePartage(codeActuel());
+const estOrigine = () => !partagee() && scriptUrl() === (window.CAVE_CONFIG?.apiUrl || "");
+const caveId = () => partagee() ? codeActuel() : scriptUrl();
+async function appeler(url, action, payload) {
+  let r;
+  try { r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, token: codeActuel(), ...payload }) }); }
+  catch (e) { throw { code: "network" }; }
+  let j; try { j = await r.json(); } catch (e) { throw { code: "network" }; }
+  if (!j.ok) throw { code: j.error === "auth" ? "auth" : j.error === "moved" ? "moved" : j.error === "setup" ? "nocode" : "server", message: j.error };
+  return j.data;
+}
+function serveurBackend() {
   const call = async (action, payload = {}) => {
-    if (!url() || !localStorage.getItem("cave.code")) throw { code: "setup" };
-    let r;
-    try { r = await fetch(url(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, token: localStorage.getItem("cave.code"), ...payload }) }); }
-    catch (e) { throw { code: "network" }; }
-    let j; try { j = await r.json(); } catch (e) { throw { code: "network" }; }
-    if (!j.ok) throw { code: j.error === "auth" ? "auth" : j.error === "moved" ? "moved" : j.error === "setup" ? "nocode" : "server", message: j.error };
-    return j.data;
+    const url = window.CAVE_CONFIG?.serverUrl;
+    if (!url) throw { code: "horsligne" };
+    return appeler(url, action, payload);
+  };
+  // Dernière version connue de chaque vin : le serveur refuse d'écrire si elle a changé ailleurs.
+  let ids = [], versions = new Map();
+  const texte = v => v.map(x => typeof x === "number" ? String(x).replace(".", ",") : x);
+  const ecrire = async (action, id, payload) => {
+    const v = await call(action, { id, version: versions.get(id) ?? 0, ...payload });
+    versions.set(id, v.version);
+  };
+  return {
+    kind: "serveur", ai: false, aiImages: false, call,
+    async list() {
+      const l = await call("list");
+      ids = l.map(x => x.id); versions = new Map(l.map(x => [x.id, x.version]));
+      return [F.map(f => f[1]), ...l.map(x => x.valeurs)];
+    },
+    rowId: i => ids[i],
+    info: () => call("info"),
+    update: (id, values) => ecrire("update", id, { values: texte(values) }),
+    qty: (id, n) => ecrire("qty", id, { qty: n }),
+    append: values => call("append", { values: texte(values) }),
+    remove: id => ecrire("delete", id),
+    regler: (nom, lieux) => call("cave", { nom, lieux }),
+  };
+}
+function scriptBackend() {
+  const call = async (action, payload = {}) => {
+    if (!scriptUrl() || !codeActuel()) throw { code: "setup" };
+    return appeler(scriptUrl(), action, payload);
   };
   return {
     kind: "script", ai: false, aiImages: false, call,
@@ -85,8 +122,14 @@ function demoBackend(data) {
 }
 
 function errText(e) {
+  if (partagee()) switch (e?.code) {
+    case "horsligne": return "Le serveur des caves partagées n'est pas encore en ligne.";
+    case "auth": return "Ce code n'ouvre aucune cave. Vérifie-le auprès de la personne qui te l'a envoyé.";
+    case "network": return "Le serveur ne répond pas. Vérifie ta connexion, puis réessaie.";
+    case "server": return e.message === "interne" ? "Le serveur a un problème. Réessaie plus tard." : "Refusé par le serveur : " + e.message + ".";
+  }
   switch (e?.code) {
-    case "setup": return "Indique l'adresse du script Google et ton code d'accès dans les Réglages.";
+    case "setup": return "Indique ton code d'accès dans les Réglages.";
     case "auth": return estOrigine() ? "Code d'accès refusé. Vérifie-le dans les Réglages. Si c'est ta propre cave, indique aussi l'adresse de ton script." : "Code d'accès refusé. Vérifie-le dans les Réglages.";
     case "nocode": return "Ce script n'a pas encore de code d'accès. Dans le Google Sheet : menu Cave à vin, Choisir mon code d'accès.";
     case "network": return "Le script Google ne répond pas. Vérifie ta connexion ou l'adresse du script.";
@@ -110,7 +153,7 @@ function lieux() {
 function setCave(c) {
   cave = c;
   if (filt.lieu && !lieux().includes(filt.lieu)) filt.lieu = "";
-  $("srcName").textContent = c.nom ? `Données : Google Sheet « ${c.nom} »` : "";
+  $("srcName").textContent = !c.nom ? "" : partagee() ? `Cave « ${c.nom} »` : `Données : Google Sheet « ${c.nom} »`;
   $("sheetLink").hidden = !c.sheet;
   if (c.sheet) $("sheetLink").href = c.sheet;
   // L'ajout par photo passe par la version Claude, propre à la cave d'origine.
@@ -118,32 +161,39 @@ function setCave(c) {
   $("addHand").className = "btn " + ($("addPhoto").hidden ? "ink" : "ghost");
   $("addHand").textContent = $("addPhoto").hidden ? "Ajouter un vin" : "À la main";
 }
-// Cave reliée à un autre script : son script donne ses lieux et le lien de son Sheet.
+// Autre cave : son script ou le serveur donne ses lieux, et le lien de son Sheet s'il y en a un.
 // La dernière réponse est gardée sur l'appareil pour un affichage immédiat.
 function savedInfo() {
-  try { const o = JSON.parse(localStorage.getItem("cave.info")); return o && o.url === scriptUrl() ? o.cave : null; } catch (_) { return null; }
+  try { const o = JSON.parse(localStorage.getItem("cave.info")); return o && o.url === caveId() ? o.cave : null; } catch (_) { return null; }
 }
 async function loadInfo() {
-  if (api.kind !== "script" || estOrigine()) return;
-  const url = scriptUrl();
+  if (!api.info || estOrigine()) return;
+  const url = caveId();
   let i; try { i = await api.info(); } catch (_) { return; } // l'erreur utile vient de « list »
-  if (url !== scriptUrl()) return; // la cave a changé pendant la réponse
+  if (url !== caveId()) return; // la cave a changé pendant la réponse
   const c = { ...NEUTRE, lieux: (Array.isArray(i?.lieux) ? i.lieux : []).map(String), nom: String(i?.nom || ""), sheet: /^https:\/\/docs\.google\.com\//.test(i?.sheet) ? i.sheet : "" };
   localStorage.setItem("cave.info", JSON.stringify({ url, cave: c }));
   setCave(c);
 }
 async function load() {
+  const a = api;
   try {
-    const [v] = await Promise.all([api.list(), loadInfo()]);
-    rows = v.slice(1).map((a, i) => { const o = { _row: i + 2 }; K.forEach((k, j) => o[k] = a[j] ?? ""); return o; }).filter(o => o.domaine || o.cuvee || o.appellation);
+    const [v] = await Promise.all([a.list(), loadInfo()]);
+    if (a !== api) return; // la cave a changé pendant la réponse
+    rows = v.slice(1).map((a, i) => { const o = { _row: api.rowId ? api.rowId(i) : i + 2 }; K.forEach((k, j) => o[k] = a[j] ?? ""); return o; }).filter(o => o.domaine || o.cuvee || o.appellation);
     toast(""); render();
-  } catch (e) { toast(errText(e), true); render(); }
+  } catch (e) { if (a === api) { toast(errText(e), true); render(); } }
 }
 const expectOf = r => [r.domaine, r.cuvee, String(r.millesime)];
 async function guarded(fn) {
   try { await fn(); return true; }
   catch (e) {
-    if (e?.code === "moved") { toast("Le Sheet a changé entre-temps : je recharge, réessaie ensuite.", true); load(); }
+    if (e?.code === "moved") {
+      await load();
+      // La dégustation en cours repart de la quantité à jour.
+      if (tasting) tasting = rows.find(r => r._row === tasting._row && String(expectOf(r)) === String(expectOf(tasting))) || tasting;
+      toast("La cave a changé entre-temps, sans doute sur un autre appareil. Elle est à jour : réessaie.", true);
+    }
     else toast(errText(e), true);
     return false;
   }
@@ -364,7 +414,10 @@ function pickRegion(e) {
 }
 
 // ————— Quantités —————
-async function setQty(rowN, delta) {
+// Une à la fois : deux appuis rapides comptent bien pour deux bouteilles.
+let fileQty = Promise.resolve();
+const setQty = (rowN, delta) => fileQty = fileQty.then(() => changeQty(rowN, delta));
+async function changeQty(rowN, delta) {
   const r = rows.find(x => x._row === rowN); if (!r) return;
   const n = Math.max(0, qty(r) + delta); if (n === qty(r)) return;
   if (await guarded(() => api.qty(rowN, n, expectOf(r)))) {
@@ -396,7 +449,17 @@ function openDlg(m, r) {
   $("dt").textContent = r ? "Modifier ce vin" : m === "photo" ? "Ajouter par photo" : "Ajouter un vin";
   fill(r || { lieu: filt.lieu || lieux()[0] || "Maison", couleur: "Rouge", format: "Bouteille 75 cl", quantite: "1" });
   $("pnote").textContent = "Claude lit les photos et pré-remplit la fiche. Tu vérifies avant d'enregistrer.";
+  $("del").hidden = !r || !api?.remove; $("del").textContent = "Supprimer";
   $("dlg").showModal();
+}
+// Le premier appui demande confirmation, le second supprime.
+async function supprimer() {
+  const b = $("del"), r = editing; if (!r) return;
+  if (b.textContent === "Supprimer") { b.textContent = "Supprimer pour de bon ?"; return; }
+  b.disabled = true;
+  const ok = await guarded(() => api.remove(r._row));
+  b.disabled = false; b.textContent = "Supprimer";
+  if (ok) { $("dlg").close(); await load(); toast("Vin supprimé."); }
 }
 async function shrink(file) {
   const bmp = await createImageBitmap(file), s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
@@ -436,7 +499,7 @@ async function save(ev) {
     else await api.append(toRow(o));
   });
   $("save").disabled = false;
-  if (ok) { $("dlg").close(); await load(); toast(was ? "Vin modifié." : "Vin ajouté au Google Sheet."); }
+  if (ok) { $("dlg").close(); await load(); toast(was ? "Vin modifié." : partagee() ? "Vin ajouté." : "Vin ajouté au Google Sheet."); }
 }
 
 // ————— Bouteille bue —————
@@ -461,20 +524,57 @@ async function saveTaste(ev) {
 }
 
 // ————— Réglages (version GitHub) —————
-function openSettings() {
+const moteur = () => partagee() ? serveurBackend() : scriptBackend();
+const champLieu = l => `<input data-avant="${esc(l)}" value="${esc(l)}" maxlength="80" aria-label="Lieu" placeholder="Nouveau lieu">`;
+// Le bloc « Ma cave » ne concerne que la cave partagée ouverte en ce moment.
+function montrerReglages() {
+  const ouverte = partagee() && !!cave.nom, meme = ouverte && $("s_code").value.trim() === codeActuel();
+  $("sCave").hidden = !meme;
+  $("sGoogle").hidden = codePartage($("s_code").value);
+  $("sgo").textContent = meme ? "Enregistrer" : "Connecter";
+}
+function openSettings(code) {
   $("s_url").value = localStorage.getItem("cave.url") || "";
-  $("s_code").value = localStorage.getItem("cave.code") || "";
-  $("snote").textContent = "Ces deux valeurs restent sur cet appareil. Sans adresse, l'app se relie à la cave d'origine.";
+  $("sGoogle").open = !!$("s_url").value;
+  $("s_code").value = typeof code === "string" ? code : codeActuel();
+  $("s_nom").value = cave.nom;
+  $("sLieux").innerHTML = cave.lieux.map(champLieu).join("") + champLieu("");
+  $("snote").textContent = "Le code reste sur cet appareil.";
+  montrerReglages();
   $("sdlg").showModal();
+}
+async function connecter(code, url) {
+  const avant = { "cave.code": localStorage.getItem("cave.code"), "cave.url": localStorage.getItem("cave.url") };
+  const poser = o => { for (const k in o) if (o[k]) localStorage.setItem(k, o[k]); else localStorage.removeItem(k); };
+  poser({ "cave.code": code, "cave.url": url });
+  const nouveau = moteur();
+  // Un code refusé ne remplace pas celui qui marchait.
+  try { await nouveau.call("ping"); } catch (e) { const t = errText(e); poser(avant); throw t; }
+  api = nouveau; rows = []; filt.lieu = filt.region = "";
+  setCave(estOrigine() ? ORIGINE : savedInfo() || NEUTRE); render(); load();
 }
 async function saveSettings(ev) {
   ev.preventDefault();
-  const u = $("s_url").value.trim();
-  if (u) localStorage.setItem("cave.url", u); else localStorage.removeItem("cave.url");
-  localStorage.setItem("cave.code", $("s_code").value.trim());
-  $("snote").textContent = "Connexion…";
-  try { await api.call("ping"); $("sdlg").close(); rows = []; setCave(estOrigine() ? ORIGINE : savedInfo() || NEUTRE); render(); load(); }
-  catch (e) { $("snote").textContent = errText(e); }
+  const b = $("sgo"), regler = !$("sCave").hidden;
+  b.disabled = true; $("snote").textContent = regler ? "Enregistrement…" : "Connexion…";
+  try {
+    if (regler) {
+      try { await api.regler($("s_nom").value, [...$("sLieux").children].map(i => ({ avant: i.dataset.avant, nom: i.value }))); }
+      catch (e) { throw errText(e); }
+      filt.lieu = "";
+      await load(); toast("Cave enregistrée.");
+    } else await connecter($("s_code").value.trim(), $("s_url").value.trim());
+    $("sdlg").close();
+  } catch (t) { $("snote").textContent = t; }
+  b.disabled = false;
+}
+// Copie de toute la cave, archives comprises, lisible par Excel, Numbers ou Google Sheets.
+function exporter() {
+  // Une case qui commence par = + - @ serait prise pour une formule par le tableur.
+  const cell = v => '"' + String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
+  const csv = "\ufeff" + [F.map(f => f[1]), ...rows.map(r => K.map(k => r[k]))].map(l => l.map(cell).join(";")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = "cave-a-vin.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // ————— Événements —————
@@ -495,7 +595,13 @@ $("tCave").addEventListener("click", () => { view = "cave"; render(); });
 $("tArch").addEventListener("click", () => { view = "arch"; render(); });
 $("addPhoto").addEventListener("click", () => openDlg("photo"));
 $("addHand").addEventListener("click", () => openDlg("hand"));
-$("settings").addEventListener("click", openSettings);
+$("settings").addEventListener("click", () => openSettings());
+$("s_code").addEventListener("input", montrerReglages);
+$("sLieux").addEventListener("input", e => { if (e.target === $("sLieux").lastElementChild && e.target.value) $("sLieux").insertAdjacentHTML("beforeend", champLieu("")); });
+$("csv").addEventListener("click", exporter);
+$("del").addEventListener("click", supprimer);
+// Cave partagée : au retour sur l'app, on reprend ce qui a changé sur un autre appareil.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && api?.kind === "serveur" && !document.querySelector("dialog[open]")) load(); });
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => b.closest("dialog").close()));
 $("frm").addEventListener("submit", save);
 $("tfrm").addEventListener("submit", saveTaste);
@@ -518,8 +624,16 @@ render();
     try { mcp = await window.claude.use("mcp"); } catch (_) { }
     if (mcp) { api = claudeBackend(mcp, sample); setCave(ORIGINE); $("settings").hidden = true; return load(); }
   }
-  api = scriptBackend();
-  if (!localStorage.getItem("cave.code") || !(localStorage.getItem("cave.url") || window.CAVE_CONFIG?.apiUrl)) { $("sum").textContent = "Pas encore relié au Google Sheet."; openSettings(); return; }
+  // Lien d'invitation : …/#code=CAVE-… . Le code est retiré de l'adresse dès l'ouverture.
+  const invite = decodeURIComponent((location.hash.match(/^#code=([\w%-]+)$/) || [])[1] || "");
+  if (invite) history.replaceState(null, "", location.pathname + location.search);
+  api = moteur();
+  if (codePartage(invite) && invite !== codeActuel()) {
+    if (!codeActuel()) { try { return await connecter(invite, ""); } catch (t) { $("sum").textContent = "Aucune cave ouverte."; openSettings(invite); $("snote").textContent = t; return; } }
+    // Une autre cave est déjà ouverte ici : on demande avant de la remplacer.
+    openSettings(invite); $("snote").textContent = "Une autre cave est déjà ouverte sur cet appareil. « Connecter » la remplace par celle du lien ; garde bien le code de l'autre pour y revenir.";
+  }
+  if (!codeActuel() || !(partagee() || scriptUrl())) { $("sum").textContent = "Aucune cave ouverte."; openSettings(); return; }
   setCave(estOrigine() ? ORIGINE : savedInfo() || NEUTRE); render();
   $("addPhoto").title = "S'ouvre dans la version Claude de l'app";
   load();

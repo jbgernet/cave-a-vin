@@ -91,6 +91,7 @@
       <div class="grid" id="fields"></div>
     </div>
     <div class="df">
+      <button type="button" class="btn ghost del" id="del" hidden>Supprimer</button>
       <button type="button" class="btn ghost" data-close>Annuler</button>
       <button type="submit" class="btn ink" id="save">Enregistrer</button>
     </div>
@@ -113,11 +114,22 @@
   <form id="sfrm" method="dialog">
     <div class="dh"><h2>Réglages</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
     <div class="db"><div class="grid">
-      <label class="full">Adresse du script Google<input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-      <label class="full">Code d'accès<input id="s_code" type="password" autocomplete="current-password"></label>
-    </div><p class="note" id="snote">Ces deux valeurs restent sur cet appareil. </p>
-    <p class="note"><a href="https://jbgernet.github.io/cave-a-vin/guide.html" target="_blank" rel="noopener">Créer ta propre cave : le guide</a></p></div>
-    <div class="df"><button type="button" class="btn ghost" data-close>Annuler</button><button type="submit" class="btn ink">Connecter</button></div>
+      <label class="full">Code d'accès<input id="s_code" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    </div>
+    <p class="note" id="snote" role="status"></p>
+    <section class="macave" id="sCave" hidden>
+      <div class="grid">
+        <label class="full">Nom de la cave<input id="s_nom" maxlength="80"></label>
+        <div class="full lieux"><span>Lieux où tu gardes du vin</span><div id="sLieux"></div></div>
+      </div>
+      <p class="note">Si tu renommes un lieu, ses bouteilles suivent. Vide la case pour le retirer.</p>
+      <button type="button" class="btn ghost" id="csv">Télécharger ma cave (CSV)</button>
+    </section>
+    <details class="google" id="sGoogle"><summary>Ma cave est dans mon propre Google Sheet</summary>
+      <div class="grid"><label class="full">Adresse du script Google<input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label></div>
+    </details>
+    <p class="note"><a href="https://jbgernet.github.io/cave-a-vin/guide.html" target="_blank" rel="noopener">Comment ça marche : le guide</a></p></div>
+    <div class="df"><button type="button" class="btn ghost" data-close>Annuler</button><button type="submit" class="btn ink" id="sgo">Connecter</button></div>
   </form>
 </dialog>
 
