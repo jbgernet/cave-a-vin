@@ -100,7 +100,7 @@ async function lister() {
 }
 function envoyer({ nom, code }) {
   $("envoiTitre").textContent = nom;
-  $("msg").value = `Voici ta cave à vin en ligne, « ${nom} ».\n\nOuvre ce lien :\n${SITE}#code=${code}\n\nSi l'app te demande un code :\n${code}\n\nGarde ce message : toute personne qui a ce code peut voir et modifier ta cave.\nLe guide : ${SITE}guide.html`;
+  $("msg").value = `Je t'ai créé une cave à vin en ligne, « ${nom} ».\n\nOuvre ce lien :\n${SITE}#code=${code}\n\nSi l'app te demande un code :\n${code}\n\nGarde ce message : toute personne qui a ce code peut voir et modifier ta cave. Si tu le perds, demande-m'en un nouveau.\nLe guide : ${SITE}guide.html`;
   $("partager").hidden = !navigator.share; $("copier").textContent = "Copier le message";
   $("envoi").hidden = false; $("envoi").scrollIntoView({ behavior: "smooth", block: "start" });
 }
