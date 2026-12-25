@@ -20,7 +20,7 @@ Le même code tourne à deux endroits :
 - `index.html`, `style.css`, `app.js` : l'app.
 - `guide.html` : le guide des personnes invitées avec un code. `guide-sheet.html` : celui des caves dans un Google Sheet.
 - `caves.html` : la page de gestion des caves partagées (créer, changer le code, supprimer).
-- `serveur/index.php` : le serveur des caves partagées, un seul fichier à poser sur un hébergement PHP 8.
+- `serveur/worker.js` : le serveur des caves partagées, un seul fichier à coller dans un Worker Cloudflare.
 - `config.js` : adresse du script de la cave d'origine (une adresse saisie dans les Réglages la remplace) et adresse du serveur des caves partagées.
 - `apps-script/Code.gs` : le script à coller dans le Google Sheet.
 - `tools/build_single.py` : assemble l'app en un seul fichier pour la version Claude.
@@ -59,28 +59,30 @@ Sur iPhone, **Partager › Sur l'écran d'accueil** donne une icône comme une a
 ## Les caves partagées, sans Google Sheet
 
 Chaque personne invitée reçoit un lien et un code `CAVE-XXXX-XXXX-XXXX-XXXX`. L'app reconnaît cette forme de code
-et parle alors au serveur, au lieu du script Google. Le serveur range chaque cave dans son propre fichier, hors du
-dossier public, et ne garde que l'empreinte des codes.
+et parle alors au serveur, au lieu du script Google. Chaque demande ne voit que la cave de son code, et le
+serveur ne garde que l'empreinte des codes.
 
-### Installer le serveur chez alwaysdata (une seule fois)
+### Installer le serveur chez Cloudflare (une seule fois)
 
-1. Crée un compte gratuit sur [alwaysdata.com](https://www.alwaysdata.com/fr/), offre Free. Le nom du compte donne l'adresse : `https://<compte>.alwaysdata.net`.
-2. Ouvre `https://ssh-<compte>.alwaysdata.net` : c'est un terminal dans le navigateur. Connecte-toi avec le nom du compte et son mot de passe.
-   Si la connexion est refusée, vérifie l'utilisateur dans l'administration, **Accès distant › SSH/SFTP**.
-3. Colle cette ligne, puis choisis ton code de gestion (au moins 12 caractères) :
+Tout se fait dans le [tableau de bord Cloudflare](https://dash.cloudflare.com), avec un compte gratuit.
 
-   ```
-   curl -fsSL https://raw.githubusercontent.com/jbgernet/cave-a-vin/main/serveur/index.php -o ~/www/index.php && php ~/www/index.php
-   ```
-4. Ouvre `https://<compte>.alwaysdata.net/index.php` : la page doit dire « Cave à vin : le serveur est en ligne. »
-5. Mets cette adresse dans `serverUrl` (`config.js`).
-6. Ouvre `caves.html` sur le site, tape le code de gestion et crée une cave.
+1. **La base, dans l'Union européenne.** Page **D1 SQL database**, puis **Create Database**. Nom : `cave-a-vin`.
+   Dans **Data location**, choisis **Specify jurisdiction**, puis **EU**, et **Create**. Ce choix ne peut plus être changé ensuite.
+2. **Le serveur.** Page **Workers & Pages**, puis **Create application**, **Start with Hello World!**. Nom : `cave-a-vin`, puis **Deploy**.
+3. **Le lien entre les deux.** Dans ce Worker, onglet **Bindings**, **Add binding**, **D1 database**.
+   Nom de variable : `DB`, en majuscules. Base : `cave-a-vin`.
+4. **Le code de gestion.** Dans **Settings**, partie **Variables and Secrets**, ajoute une variable de type **Secret**, nommée `ADMIN_CODE`.
+   Sa valeur est ton code de gestion, au moins 12 caractères. Garde-le bien, il ne sera plus affiché.
+5. **Le programme.** **Edit code** (`</>`), efface tout, colle le contenu de
+   [`serveur/worker.js`](https://raw.githubusercontent.com/jbgernet/cave-a-vin/main/serveur/worker.js), puis **Deploy**.
+6. Ouvre l'adresse du Worker, du type `https://cave-a-vin.<compte>.workers.dev`. Elle doit dire « Cave à vin : le serveur est en ligne. »
+7. Mets cette adresse dans `serverUrl` (`config.js`), puis ouvre `caves.html` sur le site pour créer une cave.
 
-La même ligne sert à mettre le serveur à jour ou à changer le code de gestion. Appuie sur Entrée pour garder le code actuel.
+Pour mettre le serveur à jour, refais l'étape 5. Les tables de la base se créent toutes seules.
 
-À savoir sur l'offre gratuite : 1 Go, usage non lucratif, sauvegardes sur 3 jours. Le compte est suspendu si on ne se
-connecte pas à l'administration d'alwaysdata au moins tous les 120 jours la première année, puis tous les 6 mois. Se
-reconnecter le réactive ([détails](https://help.alwaysdata.com/fr/docs/admin-facturation/profil/suspension/)).
+À savoir : la base est stockée et exécutée dans l'UE, mais Cloudflare est une entreprise américaine et son réseau peut
+traiter une demande ailleurs. L'offre gratuite donne [100 000 demandes par jour](https://developers.cloudflare.com/workers/platform/pricing/)
+et 500 Mo par base. Au-delà, le serveur s'arrête jusqu'au lendemain (minuit UTC).
 
 ## Plusieurs caves avec Google Sheets
 
