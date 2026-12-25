@@ -124,13 +124,13 @@ function demoBackend(data) {
 function errText(e) {
   if (partagee()) switch (e?.code) {
     case "horsligne": return "Le serveur des caves partagées n'est pas encore en ligne.";
-    case "auth": return "Ce code n'ouvre aucune cave. Vérifie-le auprès de la personne qui te l'a envoyé.";
+    case "auth": return "Ce code n'ouvre aucune cave. Vérifie-le, ou demande-m'en un nouveau.";
     case "network": return "Le serveur ne répond pas. Vérifie ta connexion, puis réessaie.";
-    case "server": return e.message === "interne" ? "Le serveur a un problème. Réessaie plus tard." : "Refusé par le serveur : " + e.message + ".";
+    case "server": return e.message === "interne" ? "Le serveur a un problème. Réessaie plus tard, et préviens-moi si ça dure." : "Refusé par le serveur : " + e.message + ".";
   }
   switch (e?.code) {
     case "setup": return "Indique ton code d'accès dans les Réglages.";
-    case "auth": return estOrigine() ? "Code d'accès refusé. Vérifie-le dans les Réglages. Si c'est ta propre cave, indique aussi l'adresse de ton script." : "Code d'accès refusé. Vérifie-le dans les Réglages.";
+    case "auth": return "Code d'accès refusé. Vérifie-le dans les Réglages.";
     case "nocode": return "Ce script n'a pas encore de code d'accès. Dans le Google Sheet : menu Cave à vin, Choisir mon code d'accès.";
     case "network": return "Le script Google ne répond pas. Vérifie ta connexion ou l'adresse du script.";
     case "server": return "Le script Google a renvoyé une erreur : " + (e.message || "");
@@ -534,7 +534,8 @@ const champLieu = l => `<input data-avant="${esc(l)}" value="${esc(l)}" maxlengt
 function montrerReglages() {
   const ouverte = partagee() && !!cave.nom, meme = ouverte && $("s_code").value.trim() === codeActuel();
   $("sCave").hidden = !meme;
-  $("sGoogle").hidden = codePartage($("s_code").value);
+  // Seulement pour une cave déjà reliée à son propre script.
+  $("sGoogle").hidden = !$("s_url").value || codePartage($("s_code").value);
   $("sgo").textContent = meme ? "Enregistrer" : "Connecter";
 }
 function openSettings(code) {

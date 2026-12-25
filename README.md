@@ -5,7 +5,6 @@ Lieux propres à chaque cave, carte des régions, recherche, filtres, tri,
 quantités, bouton « Bu » avec note sur 20 et archives.
 
 **On t'a envoyé un lien et un code ?** Lis le [guide](https://jbgernet.github.io/cave-a-vin/guide.html).
-**Tu préfères garder tes vins dans ton propre Google Sheet ?** Suis le [guide Google Sheet](https://jbgernet.github.io/cave-a-vin/guide-sheet.html).
 
 Le même code tourne à deux endroits :
 
@@ -18,7 +17,7 @@ Le même code tourne à deux endroits :
 ## Fichiers
 
 - `index.html`, `style.css`, `app.js` : l'app.
-- `guide.html` : le guide des personnes invitées avec un code. `guide-sheet.html` : celui des caves dans un Google Sheet.
+- `guide.html` : le guide des personnes invitées avec un code.
 - `caves.html` : la page de gestion des caves partagées (créer, changer le code, supprimer).
 - `serveur/worker.js` : le serveur des caves partagées, un seul fichier à coller dans un Worker Cloudflare.
 - `config.js` : adresse du script de la cave d'origine (une adresse saisie dans les Réglages la remplace) et adresse du serveur des caves partagées.
