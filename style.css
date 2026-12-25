@@ -139,6 +139,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .score{font:400 24px var(--serif);white-space:nowrap}
 .score small{font:400 12px var(--sans);color:var(--mut)}
 .cmt{font-size:13.5px;color:var(--mut);white-space:pre-line}
+.w .cmt{margin-top:4px;max-width:62ch}
 .none{padding:56px 0;color:var(--mut);text-align:center;font:400 22px var(--serif)}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding-top:20px;padding-bottom:40px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
 .foot a{text-underline-offset:3px;cursor:pointer}
