@@ -124,6 +124,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .wine{display:grid;grid-template-columns:minmax(0,1fr) 52px 100px 104px 164px;gap:14px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
 .wine.hd{padding:8px 0;font:600 11px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
 .wine.arch{grid-template-columns:minmax(0,1.3fr) 52px 88px 88px 64px minmax(0,1fr) 230px}
+.w[data-e]{cursor:pointer}
+.w[data-e]:hover b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
 .w b{display:block;font:400 22px/1.15 var(--serif)}
 .w small{display:block;color:var(--mut);font-size:13.5px;margin-top:2px}
 .w .x2{font-size:13px;color:var(--mut);margin-top:6px}
