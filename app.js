@@ -11,6 +11,7 @@ const COULEURS = { "Rouge": "--rouge", "Blanc": "--blanc", "Rosé": "--rose", "E
 const FORMATS = ["Bouteille 75 cl", "Demi 37,5 cl", "Magnum 150 cl", "Clavelin 62 cl", "Jéroboam 300 cl", "Litre 100 cl"];
 const F = [["lieu","Lieu"],["domaine","Domaine / Producteur"],["cuvee","Cuvée"],["appellation","Appellation"],["region","Région"],["pays","Pays"],["couleur","Couleur"],["millesime","Millésime"],["cepages","Cépages"],["format","Format"],["quantite","Quantité"],["debut","Boire à partir de"],["fin","Boire avant"],["prix","Prix d'achat (€)"],["notes","Notes"],["ajoute","Ajouté le"],["source","Source"],["accords","Accords mets-vins"],["note","Note (/20)"],["degust","Dégustation"],["bu","Bu le"]];
 const K = F.map(f => f[0]);
+const VIDE = K.map(() => ""); // supprimer = vider la ligne du Sheet : les autres gardent leur numéro, et « list » l'ignore
 const HIDDEN = ["ajoute", "source", "debut", "fin", "accords"]; // gardés dans le Sheet, plus affichés
 
 // ————— Outils —————
@@ -50,6 +51,7 @@ function claudeBackend(mcp, sample) {
     async update(row, values, expect) { await guard(row, expect); await mcp.callTool(GS, "update_values", { spreadsheetId: SHEET, range: `${TAB}!A${row}:U${row}`, values: [values] }); },
     async qty(row, n, expect) { await guard(row, expect); await mcp.callTool(GS, "update_values", { spreadsheetId: SHEET, range: `${TAB}!K${row}`, values: [[n]] }); },
     async append(values) { await mcp.callTool(GS, "append_values", { spreadsheetId: SHEET, range: TAB + "!A1", values: [values] }); },
+    remove(row, expect) { return this.update(row, VIDE, expect); },
     readLabels: (prompt, imgs) => sample.json(prompt, { images: imgs }),
   };
 }
@@ -108,6 +110,7 @@ function scriptBackend() {
     update: (row, values, expect) => call("update", { row, values, expect }),
     qty: (row, n, expect) => call("qty", { row, qty: n, expect }),
     append: values => call("append", { values }),
+    remove: (row, expect) => call("update", { row, values: VIDE, expect }),
   };
 }
 function demoBackend(data) {
@@ -118,6 +121,7 @@ function demoBackend(data) {
     update: async (row, values) => { v[row - 1] = values.map(String); },
     qty: async (row, n) => { v[row - 1][10] = String(n); },
     append: async values => { v.push(values.map(String)); },
+    remove: async row => { v[row - 1] = VIDE; },
   };
 }
 
@@ -242,7 +246,7 @@ function render() {
 
   $("none").hidden = list.length > 0;
   $("none").textContent = !api ? "" : arch ? rows.some(goute) ? "Aucune dégustation ne correspond." : "Aucune bouteille bue pour l'instant." : "Aucune bouteille ne correspond.";
-  const name = r => `<div class="w"><b><i class="dot" style="--c:${col(r.couleur)}"></i>${esc(r.domaine || r.appellation)}</b><small>${esc([r.cuvee, r.appellation, norm(r.appellation).includes(norm(r.region)) ? "" : r.region].filter(Boolean).join(" · "))}</small>`
+  const name = r => `<div class="w" data-e="${r._row}" title="Ouvrir la fiche"><b><i class="dot" style="--c:${col(r.couleur)}"></i>${esc(r.domaine || r.appellation)}</b><small>${esc([r.cuvee, r.appellation, norm(r.appellation).includes(norm(r.region)) ? "" : r.region].filter(Boolean).join(" · "))}</small>`
     + (!arch && r.note ? `<div class="x2"><em>dernière note ${esc(r.note)}/20</em></div>` : "")
     + (!arch && r.degust ? `<div class="cmt">${esc(r.degust)}</div>` : "")
     + (arch && qty(r) > 0 ? `<div class="x2"><em>encore ${plural(qty(r), "bouteille")} en cave</em></div>` : "")
@@ -461,7 +465,7 @@ async function supprimer() {
   const b = $("del"), r = editing; if (!r) return;
   if (b.textContent === "Supprimer") { b.textContent = "Supprimer pour de bon ?"; return; }
   b.disabled = true;
-  const ok = await guarded(() => api.remove(r._row));
+  const ok = await guarded(() => api.remove(r._row, expectOf(r)));
   b.disabled = false; b.textContent = "Supprimer";
   if (ok) { $("dlg").close(); await load(); toast("Vin supprimé."); }
 }
