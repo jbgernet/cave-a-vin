@@ -2,7 +2,8 @@
 
 Webapp d'inventaire de vin reliée au Google Sheet « Cave à vin – Inventaire ».
 Lieux propres à chaque cave, carte des régions, recherche, filtres, tri,
-quantités, bouton « Bu » avec note sur 20 et archives.
+quantités, bouton « Bu » avec note sur 20 et archives. Deux carnets à part : **Ailleurs** (vins bus au
+restaurant, chez des amis) et **Envies** (bouteilles à trouver), chacun dans son onglet du Sheet.
 
 **On t'a envoyé un lien et un code ?** Lis le [guide](https://jbgernet.github.io/cave-a-vin/guide.html).
 
@@ -92,5 +93,6 @@ Le bouton **Ajouter par photo** n'apparaît que pour la cave d'origine, car il o
 
 ## Mettre à jour le script
 
-Après une modification de `Code.gs` : **Déployer › Gérer les déploiements › crayon › Version : Nouvelle version › Déployer**.
-L'URL ne change pas.
+Après une modification de `Code.gs` : dans le Google Sheet, **Extensions › Apps Script**, remplace tout le code par
+[celui du dépôt](https://raw.githubusercontent.com/jbgernet/cave-a-vin/main/apps-script/Code.gs) et enregistre. Puis **Déployer › Gérer les déploiements › crayon › Version : Nouvelle version › Déployer**.
+L'URL et le code d'accès ne changent pas.

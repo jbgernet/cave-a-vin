@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ma cave à vin</title>
-<meta name="claude:search" content="Inventaire de cave à vin. On voit ses bouteilles par lieu, on les place sur une carte des régions viticoles, on filtre, on ajuste les quantités, et on note les vins bus. Design sobre sur fond papier, titres en serif, un seul accent bordeaux.">
+<meta name="claude:search" content="Inventaire de cave à vin. On voit ses bouteilles par lieu, on les place sur une carte des régions viticoles, on filtre, on ajuste les quantités, et on note les vins bus, chez soi ou ailleurs, et ses envies. Design sobre sur fond papier, titres en serif, un seul accent bordeaux.">
 <meta name="theme-color" content="#f6f3ee" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131011" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -32,12 +32,21 @@
   </div>
 </header>
 
-<section class="wrap" aria-label="Lieux">
+<nav class="wrap" aria-label="Sections">
+  <div class="tabs">
+    <button type="button" id="tCave" aria-pressed="true">En cave <span id="nCave"></span></button>
+    <button type="button" id="tArch" aria-pressed="false">Archives <span id="nArch"></span></button>
+    <button type="button" id="tAil" aria-pressed="false">Ailleurs <span id="nAil"></span></button>
+    <button type="button" id="tEnv" aria-pressed="false">Envies <span id="nEnv"></span></button>
+  </div>
+</nav>
+
+<section class="wrap" id="secLieux" aria-label="Lieux">
   <div class="places" id="places"></div>
   <div class="legend" id="legend"></div>
 </section>
 
-<section class="wrap geo" aria-label="Carte">
+<section class="wrap geo" id="secCarte" aria-label="Carte">
   <div class="mapbox">
     <div class="label maphead" id="mapHead">Carte des régions</div>
     <svg id="map" role="img" aria-label="Carte des régions viticoles de la cave"></svg>
@@ -50,12 +59,6 @@
 </section>
 
 <main class="wrap">
-  <div class="tabs" role="tablist">
-    <button type="button" id="tCave" aria-pressed="true">En cave <span id="nCave"></span></button>
-    <button type="button" id="tArch" aria-pressed="false">Archives <span id="nArch"></span></button>
-  </div>
-
-
   <div class="filters">
     <input id="q" type="search" placeholder="Domaine, appellation, cépage…" aria-label="Recherche" autocomplete="off">
     <select id="fcol" aria-label="Couleur"><option value="">Toutes couleurs</option></select>
@@ -81,6 +84,7 @@
   <form id="frm" method="dialog">
     <div class="dh"><h2 id="dt">Ajouter un vin</h2><button type="button" class="x" data-close aria-label="Fermer">×</button></div>
     <div class="db">
+      <button type="button" class="btn ghost" id="showPhoto" hidden>Remplir avec une photo d'étiquette</button>
       <div class="photo" id="photoBox">
         <label class="drop" for="files"><b>Choisir 1 à 3 photos</b><span>Étiquette, contre-étiquette, capsule</span></label>
         <input type="file" id="files" accept="image/*" multiple class="sr">

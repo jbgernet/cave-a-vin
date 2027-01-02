@@ -14,6 +14,28 @@ const K = F.map(f => f[0]);
 const VIDE = K.map(() => ""); // supprimer = vider la ligne du Sheet : les autres gardent leur numéro, et « list » l'ignore
 const HIDDEN = ["ajoute", "source", "debut", "fin", "accords"]; // gardés dans le Sheet, plus affichés
 
+// ————— Carnets : vins bus ailleurs, envies —————
+// Chaque carnet a son onglet dans le Sheet (ou sa liste sur le serveur). Mêmes colonnes dans Code.gs.
+// Vin, cuvée et millésime sont aux mêmes places (0, 1, 6) : ils identifient la ligne avant d'écrire.
+const VIN = [["cuvee","Cuvée"],["appellation","Appellation"],["region","Région"],["pays","Pays"],["couleur","Couleur"],["millesime","Millésime"],["cepages","Cépages"]];
+const CARNETS = {
+  ailleurs: {
+    tab: "Ailleurs", F: [["domaine","Domaine ou nom du vin"], ...VIN, ["bu","Bu le"],["ou","Où"],["qui","Lieu, avec qui"],["note","Note (/20)"],["degust","Dégustation"],["ajoute","Ajouté le"]],
+    form: ["domaine", "appellation", "millesime", "couleur", "bu", "ou", "qui", "note", "degust"], plus: ["cuvee", "region", "pays", "cepages"],
+    choix: ["ou", ["Restaurant", "Chez des amis", "Bar à vin", "Autre"]],
+    bouton: "Noter un vin bu", titre: "Vin bu ailleurs", ajoute: "Dégustation notée.",
+    vide: "Aucun vin bu ailleurs pour l'instant. Note ici ceux du restaurant ou de chez des amis.", rien: "Aucune dégustation ne correspond.",
+  },
+  envies: {
+    tab: "Envies", F: [["domaine","Le vin"], ...VIN, ["origine","D'où vient l'idée"],["qui","Par qui, ou où"],["pourquoi","Pourquoi"],["prix","Prix (€)"],["lien","Lien"],["ajoute","Ajouté le"]],
+    form: ["domaine", "origine", "qui", "pourquoi"], plus: ["cuvee", "appellation", "millesime", "couleur", "region", "pays", "cepages", "prix", "lien"],
+    choix: ["origine", ["Conseillé", "Vu", "Goûté"]],
+    bouton: "Noter une envie", titre: "Noter une envie", ajoute: "Envie notée.",
+    vide: "Aucune envie pour l'instant. Note ici les bouteilles dont on te parle ou que tu vois passer.", rien: "Aucune envie ne correspond.",
+  },
+};
+for (const c of Object.values(CARNETS)) { c.K = c.F.map(f => f[0]); c.VIDE = c.K.map(() => ""); c.rows = []; c.err = ""; }
+
 // ————— Outils —————
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -28,6 +50,8 @@ function toast(t, err) {
   const el = $("toast"); clearTimeout(toastT);
   if (!t) { el.hidden = true; return; }
   el.textContent = t; el.className = "toast" + (err ? " err" : ""); el.hidden = false;
+  // En « popover », le message passe devant une fiche ouverte.
+  if (el.showPopover) { el.popover = "manual"; if (el.matches(":popover-open")) el.hidePopover(); el.showPopover(); }
   if (!err) toastT = setTimeout(() => el.hidden = true, 4500);
 }
 
@@ -37,6 +61,8 @@ function toast(t, err) {
 // 3) Sur GitHub Pages, cave partagée : serveur du dossier « serveur », sans Google Sheet ni IA.
 //    C'est la forme du code (CAVE-XXXX-…) qui choisit entre 2 et 3.
 const Moved = { code: "moved" };
+// Onglet du Sheet, en-tête compris : la ligne i du tableau est la ligne i + 1 du Sheet.
+const lignes = v => v.slice(1).map((vals, i) => ({ id: i + 2, vals }));
 function claudeBackend(mcp, sample) {
   const GS = "Google Sheets";
   const vals = p => p?.values ?? p?.content?.values ?? p?.result?.values ?? [];
@@ -45,7 +71,15 @@ function claudeBackend(mcp, sample) {
     const a = (await get(`${TAB}!A${row}:U${row}`))[0] || [];
     if ((a[1] ?? "") !== expect[0] || (a[2] ?? "") !== expect[1] || String(a[7] ?? "") !== String(expect[2])) throw Moved;
   };
+  const gardeCarnet = async (c, row, expect) => {
+    const a = (await get(`${c.tab}!A${row}:N${row}`))[0] || [];
+    if ((a[0] ?? "") !== expect[0] || (a[1] ?? "") !== expect[1] || String(a[6] ?? "") !== String(expect[2])) throw Moved;
+  };
   return {
+    carnet: async k => lignes(await get(CARNETS[k].tab + "!A:N")),
+    async carnetAppend(k, values) { await mcp.callTool(GS, "append_values", { spreadsheetId: SHEET, range: CARNETS[k].tab + "!A1", values: [values] }); },
+    async carnetUpdate(k, row, values, expect) { const c = CARNETS[k]; await gardeCarnet(c, row, expect); await mcp.callTool(GS, "update_values", { spreadsheetId: SHEET, range: `${c.tab}!A${row}:N${row}`, values: [values] }); },
+    carnetRemove(k, row, expect) { return this.carnetUpdate(k, row, CARNETS[k].VIDE, expect); },
     kind: "claude", ai: !!sample, aiImages: !!sample,
     list: () => get(TAB + "!A1:U3000"),
     async update(row, values, expect) { await guard(row, expect); await mcp.callTool(GS, "update_values", { spreadsheetId: SHEET, range: `${TAB}!A${row}:U${row}`, values: [values] }); },
@@ -76,11 +110,11 @@ function serveurBackend() {
     return appeler(url, action, payload);
   };
   // Dernière version connue de chaque vin : le serveur refuse d'écrire si elle a changé ailleurs.
-  let ids = [], versions = new Map();
+  let ids = [], versions = new Map(), vCarnets = new Map();
   const texte = v => v.map(x => typeof x === "number" ? String(x).replace(".", ",") : x);
-  const ecrire = async (action, id, payload) => {
-    const v = await call(action, { id, version: versions.get(id) ?? 0, ...payload });
-    versions.set(id, v.version);
+  const ecrire = async (action, id, payload, vs = versions) => {
+    const v = await call(action, { id, version: vs.get(id) ?? 0, ...payload });
+    vs.set(id, v.version);
   };
   return {
     kind: "serveur", ai: false, aiImages: false, call,
@@ -96,6 +130,14 @@ function serveurBackend() {
     append: values => call("append", { values: texte(values) }),
     remove: id => ecrire("delete", id),
     regler: (nom, lieux) => call("cave", { nom, lieux }),
+    async carnet(liste) {
+      const l = await call("carnet.list", { liste });
+      l.forEach(x => vCarnets.set(x.id, x.version));
+      return l.map(x => ({ id: x.id, vals: x.valeurs }));
+    },
+    carnetAppend: (liste, values) => call("carnet.append", { liste, values: texte(values) }),
+    carnetUpdate: (liste, id, values) => ecrire("carnet.update", id, { liste, values: texte(values) }, vCarnets),
+    carnetRemove: (liste, id) => ecrire("carnet.delete", id, { liste }, vCarnets),
   };
 }
 function scriptBackend() {
@@ -111,10 +153,15 @@ function scriptBackend() {
     qty: (row, n, expect) => call("qty", { row, qty: n, expect }),
     append: values => call("append", { values }),
     remove: (row, expect) => call("update", { row, values: VIDE, expect }),
+    // Actions à part : un ancien script les refuse, au lieu d'écrire dans l'inventaire.
+    carnet: async k => lignes(await call("carnet.list", { liste: k })),
+    carnetAppend: (k, values) => call("carnet.append", { liste: k, values }),
+    carnetUpdate: (k, row, values, expect) => call("carnet.update", { liste: k, row, values, expect }),
+    carnetRemove: (k, row, expect) => call("carnet.update", { liste: k, row, values: CARNETS[k].VIDE, expect }),
   };
 }
 function demoBackend(data) {
-  const v = data.map(r => r.slice());
+  const v = data.map(r => r.slice()), carnets = { ailleurs: [[]], envies: [[]] };
   return {
     kind: "demo", ai: false, aiImages: false,
     list: async () => v,
@@ -122,10 +169,15 @@ function demoBackend(data) {
     qty: async (row, n) => { v[row - 1][10] = String(n); },
     append: async values => { v.push(values.map(String)); },
     remove: async row => { v[row - 1] = VIDE; },
+    carnet: async k => lignes(carnets[k]),
+    carnetAppend: async (k, values) => { carnets[k].push(values.map(String)); },
+    carnetUpdate: async (k, row, values) => { carnets[k][row - 1] = values.map(String); },
+    carnetRemove: async (k, row) => { carnets[k][row - 1] = CARNETS[k].VIDE; },
   };
 }
 
 function errText(e) {
+  if (e?.code === "server" && e.message === "action inconnue") return partagee() ? "Cette section n'est pas encore en ligne sur le serveur." : "Cette section demande la nouvelle version du script : dans le Google Sheet, Extensions, Apps Script, colle le nouveau code puis déploie une nouvelle version.";
   if (partagee()) switch (e?.code) {
     case "horsligne": return "Le serveur des caves partagées n'est pas encore en ligne.";
     case "auth": return "Ce code n'ouvre aucune cave. Vérifie-le, ou demande-m'en un nouveau.";
@@ -148,6 +200,9 @@ function errText(e) {
 
 // ————— État —————
 let api = null, rows = [], view = "cave", tasting = null, editing = null, mode = "hand", imgs = [];
+// fiche : carnet de la fiche ouverte, ou "" pour la cave. achat : envie à retirer une fois le vin ajouté à la cave.
+let fiche = "", achat = null;
+const schema = () => CARNETS[fiche] || { F, K };
 const filt = { lieu: "", region: "" };
 
 // Lieux affichés : ceux de la cave, puis ceux qui n'apparaissent que sur des bouteilles.
@@ -160,10 +215,16 @@ function setCave(c) {
   $("srcName").textContent = !c.nom ? "" : partagee() ? `Cave « ${c.nom} »` : `Données : Google Sheet « ${c.nom} »`;
   $("sheetLink").hidden = !c.sheet;
   if (c.sheet) $("sheetLink").href = c.sheet;
+  boutons();
+}
+function boutons() {
+  const c = CARNETS[view];
   // L'ajout par photo passe par la version Claude, propre à la cave d'origine.
-  $("addPhoto").hidden = !!api && !api.aiImages && !c.claude;
-  $("addHand").className = "btn " + ($("addPhoto").hidden ? "ink" : "ghost");
-  $("addHand").textContent = $("addPhoto").hidden ? "Ajouter un vin" : "À la main";
+  $("addPhoto").hidden = !!api && !api.aiImages && !cave.claude;
+  $("addPhoto").className = "btn " + (c ? "ghost" : "ink");
+  $("addPhoto").textContent = c ? "Par photo" : "Ajouter par photo";
+  $("addHand").className = "btn " + (c ? "ink first" : $("addPhoto").hidden ? "ink" : "ghost");
+  $("addHand").textContent = c ? c.bouton : $("addPhoto").hidden ? "Ajouter un vin" : "À la main";
 }
 // Autre cave : son script ou le serveur donne ses lieux, et le lien de son Sheet s'il y en a un.
 // La dernière réponse est gardée sur l'appareil pour un affichage immédiat.
@@ -182,11 +243,20 @@ async function loadInfo() {
 async function load() {
   const a = api;
   try {
-    const [v] = await Promise.all([a.list(), loadInfo()]);
+    const [v] = await Promise.all([a.list(), loadInfo(), ...Object.keys(CARNETS).map(k => loadCarnet(a, k))]);
     if (a !== api) return; // la cave a changé pendant la réponse
     rows = v.slice(1).map((a, i) => { const o = { _row: api.rowId ? api.rowId(i) : i + 2 }; K.forEach((k, j) => o[k] = a[j] ?? ""); return o; }).filter(o => o.domaine || o.cuvee || o.appellation);
     toast(""); render();
   } catch (e) { if (a === api) { toast(errText(e), true); render(); } }
+}
+// Un carnet illisible n'empêche pas d'ouvrir la cave : son erreur s'affiche dans son onglet.
+async function loadCarnet(a, k) {
+  const c = CARNETS[k];
+  let l = null, err = "";
+  try { l = await a.carnet(k); } catch (e) { err = errText(e); }
+  if (a !== api) return;
+  c.err = err;
+  if (l) c.rows = l.map(x => { const o = { _row: x.id }; c.K.forEach((n, j) => o[n] = String(x.vals[j] ?? "")); return o; }).filter(o => o.domaine || o.cuvee || o.appellation);
 }
 const expectOf = r => [r.domaine, r.cuvee, String(r.millesime)];
 async function guarded(fn) {
@@ -206,7 +276,43 @@ async function guarded(fn) {
 // ————— Rendu —————
 // Un vin goûté est dans les Archives, même s'il en reste en cave.
 const goute = r => qty(r) === 0 || [r.note, r.degust, r.bu].some(v => String(v).trim());
+const dateKey = s => { const m = String(s).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? +m[3] * 10000 + +m[2] * 100 + +m[1] : 0; };
+const sousTitre = r => [r.cuvee, r.appellation, norm(r.appellation).includes(norm(r.region)) ? "" : r.region];
+const lienSur = s => { const t = String(s || "").trim(); if (!t) return ""; try { const u = new URL(/^[a-z][a-z\d+.-]*:/i.test(t) ? t : "https://" + t); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch (_) { return ""; } };
+function renderCarnet(k) {
+  const c = CARNETS[k], q = norm($("q").value.trim()), fc = $("fcol").value, date = k === "ailleurs" ? "bu" : "ajoute";
+  const list = c.rows.filter(r => (!fc || r.couleur === fc) && (!q || c.K.some(n => norm(r[n]).includes(q))));
+  list.sort((a, b) => dateKey(b[date]) - dateKey(a[date]) || b._row - a._row); // le plus récent d'abord
+  $("active").innerHTML = "";
+  $("none").hidden = list.length > 0 && !c.err;
+  $("none").textContent = !api ? "" : c.err || (c.rows.length ? c.rien : c.vide);
+  const souhaite = new Set(CARNETS.envies.rows.map(r => norm(expectOf(r).join("|"))));
+  $("rows").innerHTML = list.map(r => {
+    const b = (act, t, cls = "ghost") => `<button type="button" class="btn ${cls}" data-act="${act}" data-r="${r._row}">${t}</button>`;
+    const le = r[date] ? `le ${esc(r[date])}` : "";
+    let droite = "", source, texte, actions, lien = "";
+    if (k === "ailleurs") {
+      droite = r.note ? `<span class="score">${esc(r.note)}<small>/20</small></span>` : "";
+      source = `<b>${esc(r.ou)}</b>${r.qui ? (r.ou ? " · " : "") + esc(r.qui) : ""}`; texte = r.degust;
+      actions = souhaite.has(norm(expectOf(r).join("|"))) ? `<span class="loc">Dans tes envies</span>` : b("envie", "Ajouter aux envies", "ink");
+    } else {
+      droite = r.prix ? `<span class="loc">${esc(r.prix)} €</span>` : "";
+      source = `<b>${esc(r.origine)}${r.qui && r.origine === "Conseillé" ? " par" : ""}</b>${r.qui ? (r.origine === "Conseillé" ? " " : r.origine ? " · " : "") + esc(r.qui) : ""}`; texte = r.pourquoi;
+      actions = b("achete", "Acheté", "ink") + b("goute", "Goûté");
+      const u = lienSur(r.lien); if (u) lien = `<div class="src"><a href="${esc(u)}" target="_blank" rel="noopener">Voir le lien</a></div>`;
+    }
+    return `<div class="wine it"><div class="top"><div class="w" data-act="modifier" data-r="${r._row}" title="Ouvrir la fiche"><b><i class="dot" style="--c:${col(r.couleur)}"></i>${esc(r.domaine || r.appellation || r.cuvee)}</b><small>${esc([...sousTitre(r), r.millesime].filter(Boolean).join(" · "))}</small></div>${droite}</div>
+      <div class="src">${[source === "<b></b>" ? "" : source, le].filter(Boolean).join(", ")}</div>${texte ? `<div class="cmt">${esc(texte)}</div>` : ""}${lien}
+      <div class="ra">${actions}${b("modifier", "Modifier")}</div></div>`;
+  }).join("");
+}
 function render() {
+  const carnet = CARNETS[view];
+  for (const [id, v] of [["tCave", "cave"], ["tArch", "arch"], ["tAil", "ailleurs"], ["tEnv", "envies"]]) $(id).setAttribute("aria-pressed", view === v);
+  $("nAil").textContent = CARNETS.ailleurs.rows.length || ""; $("nEnv").textContent = CARNETS.envies.rows.length || "";
+  // Lieux et carte décrivent le stock : ils accompagnent seulement « En cave ».
+  $("secLieux").hidden = $("secCarte").hidden = view !== "cave";
+  boutons();
   const live = rows.filter(r => qty(r) > 0), arch = view === "arch";
   const tot = live.reduce((s, r) => s + qty(r), 0);
   $("sum").innerHTML = api ? `${plural(tot, "bouteille")} · ${plural(live.length, "référence")}${cave.sheet ? ` · <a href="${esc(cave.sheet)}" target="_blank" rel="noopener">Google Sheet</a>` : ""}` : "";
@@ -230,15 +336,15 @@ function render() {
   drawMap(live);
 
   const q = norm($("q").value.trim()), fc = $("fcol").value, s = $("sort").value;
-  $("tCave").setAttribute("aria-pressed", !arch); $("tArch").setAttribute("aria-pressed", arch);
-  $("sort").hidden = arch;
+  $("sort").hidden = view !== "cave";
+  if (carnet) { renderCarnet(view); return; }
   const chips = [];
   if (filt.lieu) chips.push(`<button type="button" data-clear="lieu">${esc(filt.lieu)} ×</button>`);
   if (filt.region) chips.push(`<button type="button" data-clear="region">${esc(regName(filt.region))} ×</button>`);
   $("active").innerHTML = chips.length ? "Filtres : " + chips.join("") : "";
 
   let list = rows.filter(r => (arch ? goute(r) : qty(r) > 0) && (!filt.lieu || r.lieu === filt.lieu) && inRegion(r) && (!fc || r.couleur === fc) && (!q || K.some(k => norm(r[k]).includes(q))));
-  const dkey = r => { const m = String(r.bu).match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? -(+m[3] * 10000 + +m[2] * 100 + +m[1]) : 0; };
+  const dkey = r => -dateKey(r.bu);
   const key = arch ? dkey : { dom: r => norm(r.domaine), yold: r => num(r.millesime) || 99999, ynew: r => -(num(r.millesime) || -99999), app: r => norm(r.appellation) }[s];
   list.sort((a, b) => {
     const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0;
@@ -246,7 +352,7 @@ function render() {
 
   $("none").hidden = list.length > 0;
   $("none").textContent = !api ? "" : arch ? rows.some(goute) ? "Aucune dégustation ne correspond." : "Aucune bouteille bue pour l'instant." : "Aucune bouteille ne correspond.";
-  const name = r => `<div class="w" data-e="${r._row}" title="Ouvrir la fiche"><b><i class="dot" style="--c:${col(r.couleur)}"></i>${esc(r.domaine || r.appellation)}</b><small>${esc([r.cuvee, r.appellation, norm(r.appellation).includes(norm(r.region)) ? "" : r.region].filter(Boolean).join(" · "))}</small>`
+  const name = r => `<div class="w" data-e="${r._row}" title="Ouvrir la fiche"><b><i class="dot" style="--c:${col(r.couleur)}"></i>${esc(r.domaine || r.appellation)}</b><small>${esc(sousTitre(r).filter(Boolean).join(" · "))}</small>`
     + (!arch && r.note ? `<div class="x2"><em>dernière note ${esc(r.note)}/20</em></div>` : "")
     + (!arch && r.degust ? `<div class="cmt">${esc(r.degust)}</div>` : "")
     + (arch && qty(r) > 0 ? `<div class="x2"><em>encore ${plural(qty(r), "bouteille")} en cave</em></div>` : "")
@@ -441,33 +547,56 @@ function field(k, l, v) {
     let all = v && !opts.includes(v) ? [v, ...opts] : opts; if (k === "couleur") all = ["", ...all];
     return `<label>${l}<select id="f_${k}">${all.map(o => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o || "À préciser")}</option>`).join("")}</select></label>`;
   }
-  if (k === "notes" || k === "degust" || k === "accords") return `<label class="full">${l}<textarea id="f_${k}">${esc(v)}</textarea></label>`;
+  const choix = schema().choix;
+  if (choix && choix[0] === k) return `<fieldset class="full seg"><legend>${l}</legend>${(v && !choix[1].includes(v) ? [v, ...choix[1]] : choix[1]).map(o => `<label><input type="radio" name="f_${k}" value="${esc(o)}"${o === v ? " checked" : ""}><span>${esc(o)}</span></label>`).join("")}</fieldset>`;
+  if (["notes", "degust", "accords", "pourquoi"].includes(k)) return `<label class="full">${l}<textarea id="f_${k}">${esc(v)}</textarea></label>`;
   const t = ["millesime", "quantite", "debut", "fin"].includes(k) ? ' inputmode="numeric"' : k === "prix" || k === "note" ? ' inputmode="decimal"' : "";
-  return `<label>${l}<input id="f_${k}"${t} value="${esc(v)}"></label>`;
+  return `<label${fiche && (k === "domaine" || k === "lien") ? ' class="full"' : ""}>${l}<input id="f_${k}"${t} value="${esc(v)}"></label>`;
 }
-const fill = o => $("fields").innerHTML = F.filter(([k]) => !HIDDEN.includes(k)).map(([k, l]) => field(k, l, o[k] ?? "")).join("");
-function openDlg(m, r) {
+function fillCarnet(o) {
+  const c = schema(), nom = Object.fromEntries(c.F), champs = ks => ks.map(k => field(k, nom[k], o[k] ?? "")).join("");
+  const ouvert = c.plus.some(k => String(o[k] ?? "").trim());
+  $("fields").innerHTML = champs(c.form) + `<details class="full plus"${ouvert ? " open" : ""}><summary>Plus de détails (${esc(c.plus.slice(0, 4).map(k => nom[k].toLowerCase()).join(", "))}${c.plus.length > 4 ? "…" : ""})</summary><div class="grid">${champs(c.plus)}</div></details>`;
+}
+const fill = o => fiche ? fillCarnet(o) : $("fields").innerHTML = F.filter(([k]) => !HIDDEN.includes(k)).map(([k, l]) => field(k, l, o[k] ?? "")).join("");
+// k : carnet de la fiche, "" pour la cave. base : valeurs de départ d'une nouvelle fiche.
+function openDlg(m, r, k = "", base = null) {
   if (m === "photo" && !api?.aiImages) {
     if (api?.kind === "script") { window.open(cave.claude, "_blank", "noopener"); toast("L'ajout par photo se fait dans la version Claude de l'app."); }
     else toast("La lecture des photos n'est pas disponible ici.", true);
     return;
   }
+  fiche = k; achat = null; const c = CARNETS[k];
   mode = m; editing = r || null; imgs = []; $("thumbs").innerHTML = ""; $("files").value = ""; $("read").disabled = true;
   $("photoBox").hidden = m !== "photo";
-  $("dt").textContent = r ? "Modifier ce vin" : m === "photo" ? "Ajouter par photo" : "Ajouter un vin";
-  fill(r || { lieu: filt.lieu || lieux()[0] || "Maison", couleur: "Rouge", format: "Bouteille 75 cl", quantite: "1" });
+  $("showPhoto").hidden = !c || !!r || m === "photo" || !api?.aiImages;
+  $("dt").textContent = r ? (k === "envies" ? "Modifier cette envie" : "Modifier ce vin") : c ? c.titre : m === "photo" ? "Ajouter par photo" : "Ajouter un vin";
+  if (c) fill(r || { [c.choix[0]]: c.choix[1][0], ...(k === "ailleurs" ? { bu: today() } : {}), ...base });
+  else fill(r || { lieu: filt.lieu || lieux()[0] || "Maison", couleur: "Rouge", format: "Bouteille 75 cl", quantite: "1", ...base });
   $("pnote").textContent = "Claude lit les photos et pré-remplit la fiche. Tu vérifies avant d'enregistrer.";
   $("del").hidden = !r || !api?.remove; $("del").textContent = "Supprimer";
   $("dlg").showModal();
+}
+// Passer un vin d'une liste à l'autre : la fiche s'ouvre déjà remplie, rien n'est écrit avant « Enregistrer ».
+const vinDe = r => Object.fromEntries(["domaine", ...VIN.map(f => f[0])].map(k => [k, r[k]]));
+function actionCarnet(act, r) {
+  if (act === "modifier") return openDlg("hand", r, view);
+  if (act === "goute") return openDlg("hand", null, "ailleurs", vinDe(r));
+  if (act === "envie") return openDlg("hand", null, "envies", { ...vinDe(r), origine: "Goûté", qui: r.qui || r.ou, pourquoi: r.degust });
+  if (act === "achete") {
+    const origine = [r.origine, r.qui && (r.origine === "Conseillé" ? "par " : "· ") + r.qui].filter(Boolean).join(" ");
+    openDlg("hand", null, "", { ...vinDe(r), couleur: r.couleur || "", prix: r.prix, notes: [origine, r.pourquoi].filter(Boolean).join(" : ") });
+    achat = r;
+  }
 }
 // Le premier appui demande confirmation, le second supprime.
 async function supprimer() {
   const b = $("del"), r = editing; if (!r) return;
   if (b.textContent === "Supprimer") { b.textContent = "Supprimer pour de bon ?"; return; }
   b.disabled = true;
-  const ok = await guarded(() => api.remove(r._row, expectOf(r)));
+  const k = fiche, ok = await guarded(() => k ? api.carnetRemove(k, r._row, expectOf(r)) : api.remove(r._row, expectOf(r)));
   b.disabled = false; b.textContent = "Supprimer";
-  if (ok) { $("dlg").close(); await load(); toast("Vin supprimé."); }
+  if (ok) { $("dlg").close(); await load(); toast(k === "envies" ? "Envie supprimée." : "Vin supprimé."); }
 }
 async function shrink(file) {
   const bmp = await createImageBitmap(file), s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
@@ -482,14 +611,14 @@ async function readLabels() {
   $("read").disabled = true; $("pnote").textContent = "Lecture des étiquettes…";
   try {
     const o = await api.readLabels(LABEL_PROMPT(imgs.length), imgs);
-    const cur = readForm(); K.forEach(k => { if (o && o[k] != null && String(o[k]).trim() !== "" && k !== "lieu" && k !== "quantite") cur[k] = String(o[k]); });
+    const cur = readForm(); schema().K.forEach(k => { if (o && o[k] != null && String(o[k]).trim() !== "" && k !== "lieu" && k !== "quantite") cur[k] = String(o[k]); });
     fill(cur); $("pnote").textContent = "Fiche pré-remplie. Vérifie et corrige avant d'enregistrer.";
   } catch (e) { $("pnote").textContent = e?.code === "not_granted" ? "Lecture des photos non autorisée pour cette page." : "La lecture a échoué. Réessaie ou remplis à la main."; }
   $("read").disabled = false;
 }
-function readForm() { const o = {}; K.forEach(k => { const el = $("f_" + k); o[k] = el ? el.value.trim() : (editing?.[k] ?? ""); }); return o; }
+function readForm() { const o = {}; schema().K.forEach(k => { const el = $("f_" + k) || document.querySelector(`#fields input[name="f_${k}"]:checked`); o[k] = el ? el.value.trim() : (editing?.[k] ?? ""); }); return o; }
 function toRow(o) {
-  return K.map(k => {
+  return schema().K.map(k => {
     if (k === "ajoute") return o.ajoute || today();
     if (k === "source") return o.source || (mode === "photo" ? "Photo" : "Manuel");
     if (["millesime", "quantite", "debut", "fin", "prix", "note"].includes(k)) { const n = num(o[k]); return n == null ? "" : n; }
@@ -500,14 +629,24 @@ async function save(ev) {
   ev.preventDefault();
   const o = readForm();
   if (!o.domaine && !o.cuvee && !o.appellation) { toast("Indique au moins un domaine, une cuvée ou une appellation.", true); return; }
+  const was = editing, k = fiche, envie = achat;
+  if (k === "ailleurs" && o.note) { const n = num(o.note); if (n == null || n < 0 || n > 20) { toast("La note doit être entre 0 et 20.", true); return; } }
   $("save").disabled = true;
-  const was = editing;
   const ok = await guarded(async () => {
-    if (was) { o.ajoute = was.ajoute; o.source = was.source; await api.update(was._row, toRow(o), expectOf(was)); }
+    if (k) await (was ? api.carnetUpdate(k, was._row, toRow(o), expectOf(was)) : api.carnetAppend(k, toRow(o)));
+    else if (was) { o.ajoute = was.ajoute; o.source = was.source; await api.update(was._row, toRow(o), expectOf(was)); }
     else await api.append(toRow(o));
   });
   $("save").disabled = false;
-  if (ok) { $("dlg").close(); await load(); toast(was ? "Vin modifié." : partagee() ? "Vin ajouté." : "Vin ajouté au Google Sheet."); }
+  if (!ok) return;
+  $("dlg").close();
+  if (k) { await load(); if (!CARNETS[k].err) toast(was ? "Fiche modifiée." : CARNETS[k].ajoute); return; }
+  if (envie) {
+    // Le vin est déjà en cave : si l'envie ne part pas, on le dit sans rouvrir la fiche.
+    const retiree = await guarded(() => api.carnetRemove("envies", envie._row, expectOf(envie)));
+    await load(); toast(retiree ? "Vin ajouté à la cave et retiré des envies." : "Vin ajouté à la cave, mais l'envie n'a pas pu être retirée.", !retiree); return;
+  }
+  await load(); toast(was ? "Vin modifié." : partagee() ? "Vin ajouté." : "Vin ajouté au Google Sheet.");
 }
 
 // ————— Bouteille bue —————
@@ -559,7 +698,7 @@ async function connecter(code, url) {
   const nouveau = moteur();
   // Un code refusé ne remplace pas celui qui marchait.
   try { await nouveau.call("ping"); } catch (e) { const t = errText(e); poser(avant); throw t; }
-  api = nouveau; rows = []; filt.lieu = filt.region = "";
+  api = nouveau; rows = []; for (const c of Object.values(CARNETS)) { c.rows = []; c.err = ""; } filt.lieu = filt.region = "";
   setCave(estOrigine() ? ORIGINE : savedInfo() || NEUTRE); render(); load();
 }
 async function saveSettings(ev) {
@@ -581,7 +720,8 @@ async function saveSettings(ev) {
 function exporter() {
   // Une case qui commence par = + - @ serait prise pour une formule par le tableur.
   const cell = v => '"' + String(v ?? "").replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
-  const csv = "\ufeff" + [F.map(f => f[1]), ...rows.map(r => K.map(k => r[k]))].map(l => l.map(cell).join(";")).join("\r\n");
+  const csv = "\ufeff" + [F.map(f => f[1]), ...rows.map(r => K.map(k => r[k])),
+    ...Object.values(CARNETS).filter(c => c.rows.length).flatMap(c => [[], [c.tab], c.F.map(f => f[1]), ...c.rows.map(r => c.K.map(k => r[k]))])].map(l => l.map(cell).join(";")).join("\r\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   a.download = "cave-a-vin.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
@@ -595,15 +735,17 @@ $("reglist").addEventListener("click", pickRegion);
 $("mapHead").addEventListener("click", pickRegion);
 $("rows").addEventListener("click", e => {
   if (!api) return;
+  const act = e.target.closest("[data-act]"); if (act) { const r = CARNETS[view]?.rows.find(x => x._row === +act.dataset.r); if (r) actionCarnet(act.dataset.act, r); return; }
   const q = e.target.closest("[data-q]"); if (q) { setQty(+q.dataset.r, +q.dataset.q); return; }
   const b = e.target.closest("[data-b]"); if (b) { const r = rows.find(x => x._row === +b.dataset.b); if (r) openTaste(r); return; }
   const ed = e.target.closest("[data-e]"); if (ed) { const r = rows.find(x => x._row === +ed.dataset.e); if (r) openDlg("hand", r); }
 });
 ["q", "fcol", "sort"].forEach(id => $(id).addEventListener("input", render));
-$("tCave").addEventListener("click", () => { view = "cave"; render(); });
-$("tArch").addEventListener("click", () => { view = "arch"; render(); });
-$("addPhoto").addEventListener("click", () => openDlg("photo"));
-$("addHand").addEventListener("click", () => openDlg("hand"));
+for (const [id, v] of [["tCave", "cave"], ["tArch", "arch"], ["tAil", "ailleurs"], ["tEnv", "envies"]]) $(id).addEventListener("click", () => { view = v; render(); });
+const carnetOuvert = () => CARNETS[view] ? view : "";
+$("addPhoto").addEventListener("click", () => openDlg("photo", null, carnetOuvert()));
+$("addHand").addEventListener("click", () => openDlg("hand", null, carnetOuvert()));
+$("showPhoto").addEventListener("click", () => { $("photoBox").hidden = false; $("showPhoto").hidden = true; });
 $("settings").addEventListener("click", () => openSettings());
 $("s_code").addEventListener("input", montrerReglages);
 $("sLieux").addEventListener("input", e => { if (e.target === $("sLieux").lastElementChild && e.target.value) $("sLieux").insertAdjacentHTML("beforeend", champLieu("")); });
