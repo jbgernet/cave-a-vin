@@ -18,6 +18,7 @@
 }
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--paper);color:var(--ink);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(5vw,18px)}
@@ -32,6 +33,7 @@ h1 em{color:var(--accent)}
 .meta{color:var(--mut);margin:12px 0 0}
 .meta a{text-underline-offset:3px}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts .first{order:-1}
 
 /* Boutons */
 .btn{font:500 14px var(--sans);min-height:42px;padding:0 18px;border-radius:999px;border:1px solid transparent;cursor:pointer;transition:background .15s,border-color .15s,opacity .15s;white-space:nowrap}
@@ -142,12 +144,21 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:none}
 .score small{font:400 12px var(--sans);color:var(--mut)}
 .cmt{font-size:13.5px;color:var(--mut);white-space:pre-line}
 .w .cmt{margin-top:4px;max-width:62ch}
+.wine.it{display:block}
+.it .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.it .top>.w{flex:1}
+.it .top .loc{white-space:nowrap}
+.it .src{font-size:13.5px;margin-top:8px}
+.it .src b{font-weight:500}
+.it .src a{text-underline-offset:3px}
+.it .cmt{margin-top:4px;max-width:72ch}
+.it .ra{justify-content:flex-start;align-items:center;flex-wrap:wrap;margin-top:12px}
 .none{padding:56px 0;color:var(--mut);text-align:center;font:400 22px var(--serif)}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding-top:20px;padding-bottom:40px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
 .foot a{text-underline-offset:3px;cursor:pointer}
 
 /* Toast */
-.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-size:14px;max-width:min(560px,92vw);box-shadow:0 10px 30px #0003;z-index:10}
+.toast{position:fixed;inset:auto;margin:0;border:0;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:12px;font-size:14px;max-width:min(560px,92vw);box-shadow:0 10px 30px #0003;z-index:10}
 .toast.err{background:var(--late);color:#fff}
 
 /* Dialogues */
@@ -162,6 +173,17 @@ dialog::backdrop{background:#0d0a0b8c;backdrop-filter:blur(2px)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 14px}
 .grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:500;color:var(--mut)}
 .grid .full{grid-column:1/-1}
+.seg{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}
+.seg legend{font-size:12px;font-weight:500;color:var(--mut);padding:0;margin-bottom:6px}
+.grid .seg label{display:block;position:relative}
+.seg input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer}
+.seg span{display:block;font:500 13px/1 var(--sans);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:11px 14px}
+.seg input:hover+span{border-color:var(--ink)}
+.seg input:checked+span{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.plus summary{cursor:pointer;font-size:14px;padding:6px 0}
+.plus .grid{margin-top:10px}
+#showPhoto{width:100%;margin-bottom:18px}
 .photo{margin-bottom:20px;padding-bottom:20px;border-bottom:1px solid var(--line)}
 .drop{display:grid;gap:2px;place-items:center;text-align:center;border:1px dashed var(--mut);border-radius:var(--r);padding:22px;cursor:pointer;background:var(--card)}
 .drop span{color:var(--mut);font-size:13px}
@@ -188,7 +210,7 @@ dialog::backdrop{background:#0d0a0b8c;backdrop-filter:blur(2px)}
   .wine .w{grid-column:1/-1}
   .wine .yr{grid-column:1;font-size:17px}
   .wine .yr::after{content:attr(data-loc);font:400 13px var(--sans);color:var(--mut);margin-left:10px}
-  .wine .loc{display:none}
+  .wine:not(.it) .loc{display:none}
   .wine .qty{grid-column:2;grid-row:2;align-self:center}
   .wine .ra{grid-column:1/-1;justify-content:flex-start}
   .wine.arch .score,.wine.arch .when{grid-column:auto}
@@ -206,6 +228,9 @@ dialog::backdrop{background:#0d0a0b8c;backdrop-filter:blur(2px)}
   .regions button{padding:7px 0}
   .regions .nm{font-size:18px}
   .acts{width:100%}
+  .tabs{gap:clamp(10px,3.6vw,20px);overflow-x:auto;scrollbar-width:none}
+  .tabs button{font-size:clamp(20px,5.8vw,24px);white-space:nowrap;flex:none}
+  .tabs button span{font-size:11px;margin-left:0}
   .acts .btn:not(.icon){flex:1}
 }
 @media(prefers-reduced-motion:no-preference){.wine{animation:fade .25s ease-out both}@keyframes fade{from{opacity:0;transform:translateY(4px)}}}

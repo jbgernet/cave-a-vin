@@ -10,6 +10,12 @@ const TAB = 'Inventaire';
 const NCOL = 21; // colonnes A à U
 const LISTES = 'Listes'; // lieux de la cave en A2:A20
 const CODE_MIN = 8;
+// Carnets : un onglet chacun, créé au premier ajout. Mêmes colonnes que CARNETS dans app.js.
+const VIN = ['Cuvée', 'Appellation', 'Région', 'Pays', 'Couleur', 'Millésime', 'Cépages'];
+const CARNETS = {
+  ailleurs: { tab: 'Ailleurs', cols: ['Domaine ou nom du vin'].concat(VIN, ['Bu le', 'Où', 'Lieu, avec qui', 'Note (/20)', 'Dégustation', 'Ajouté le']) },
+  envies: { tab: 'Envies', cols: ['Le vin'].concat(VIN, ['D\'où vient l\'idée', 'Par qui, ou où', 'Pourquoi', 'Prix (€)', 'Lien', 'Ajouté le']) }
+};
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Cave à vin')
@@ -86,6 +92,25 @@ function route(req) {
         sheet().appendRow(pad(req.values));
         return true;
       });
+    case 'carnet.list': {
+      const c = carnet(req.liste), sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(c.tab), n = sh ? sh.getLastRow() : 0;
+      return n < 1 ? [] : sh.getRange(1, 1, n, c.cols.length).getDisplayValues();
+    }
+    case 'carnet.append':
+      return locked(function () {
+        const c = carnet(req.liste);
+        ongletCarnet(c).appendRow(pad(req.values, c.cols.length));
+        return true;
+      });
+    case 'carnet.update':
+      return locked(function () {
+        const c = carnet(req.liste), sh = ongletCarnet(c), row = parseInt(req.row, 10), n = c.cols.length, e = req.expect || [];
+        if (!(row >= 2)) throw new Error('ligne invalide');
+        const a = sh.getRange(row, 1, 1, n).getDisplayValues()[0];
+        if (a[0] !== String(e[0] || '') || a[1] !== String(e[1] || '') || a[6] !== String(e[2] || '')) throw new Error('moved');
+        sh.getRange(row, 1, 1, n).setValues([pad(req.values, n)]);
+        return true;
+      });
   }
   throw new Error('action inconnue');
 }
@@ -102,10 +127,28 @@ function check(row, expect) {
   return row;
 }
 
-function pad(values) {
+function carnet(liste) {
+  if (!Object.prototype.hasOwnProperty.call(CARNETS, String(liste))) throw new Error('liste inconnue');
+  return CARNETS[liste];
+}
+
+function ongletCarnet(c) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(c.tab);
+  if (!sh) {
+    sh = ss.insertSheet(c.tab, ss.getNumSheets());
+    sh.appendRow(c.cols);
+    sh.getRange(1, 1, 1, c.cols.length).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function pad(values, n) {
+  n = n || NCOL;
   if (!Array.isArray(values)) throw new Error('valeurs invalides');
-  const v = values.slice(0, NCOL).map(function (x) { return x === null || x === undefined ? '' : x; });
-  while (v.length < NCOL) v.push('');
+  const v = values.slice(0, n).map(function (x) { return x === null || x === undefined ? '' : x; });
+  while (v.length < n) v.push('');
   return v;
 }
 

@@ -6,6 +6,7 @@
  * Le secret ADMIN_CODE ouvre la gestion des caves (page caves.html). Il ne doit jamais être dans le dépôt.
  */
 const NCOL = 21; // mêmes colonnes A à U que le Google Sheet
+const LISTES = ["ailleurs", "envies"], NCARNET = 14; // carnets : mêmes colonnes que CARNETS dans app.js
 const LIEU = 0, QUANTITE = 10;
 const MAX_VINS = 5000, MAX_TEXTE = 4000, MAX_CORPS = 100000, MAX_LIEUX = 20, MAX_NOM = 80;
 const ADMIN_MIN = 12;
@@ -56,6 +57,8 @@ async function preparer(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS caves (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, nom TEXT NOT NULL, lieux TEXT NOT NULL, cree TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS vins (id INTEGER PRIMARY KEY AUTOINCREMENT, cave INTEGER NOT NULL, valeurs TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1)"),
     db.prepare("CREATE INDEX IF NOT EXISTS vins_cave ON vins (cave)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS carnets (id INTEGER PRIMARY KEY AUTOINCREMENT, cave INTEGER NOT NULL, liste TEXT NOT NULL, valeurs TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS carnets_cave ON carnets (cave, liste)"),
   ]);
   pret = true;
 }
@@ -87,6 +90,20 @@ async function cave(db, action, q) {
       return modifie(await db.prepare("DELETE FROM vins WHERE id = ? AND cave = ? AND version = ? RETURNING id, version").bind(entier(q.id), c.id, entier(q.version)).first());
     case "cave":
       return reglerCave(db, c, q);
+    // Vins bus ailleurs et envies.
+    case "carnet.list": {
+      const { results } = await db.prepare("SELECT id, version, valeurs FROM carnets WHERE cave = ? AND liste = ? ORDER BY id").bind(c.id, liste(q.liste)).all();
+      return results.map(r => ({ id: r.id, version: r.version, valeurs: JSON.parse(r.valeurs) }));
+    }
+    case "carnet.append": {
+      const r = await db.prepare("INSERT INTO carnets (cave, liste, valeurs) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM carnets WHERE cave = ?1) < ?4 RETURNING id, version").bind(c.id, liste(q.liste), ligne(q.values, NCARNET), MAX_VINS).first();
+      if (!r) throw new Refus("ce carnet est plein (" + MAX_VINS + " vins)");
+      return r;
+    }
+    case "carnet.update":
+      return modifie(await db.prepare("UPDATE carnets SET valeurs = ?, version = version + 1 WHERE id = ? AND cave = ? AND liste = ? AND version = ? RETURNING id, version").bind(ligne(q.values, NCARNET), entier(q.id), c.id, liste(q.liste), entier(q.version)).first());
+    case "carnet.delete":
+      return modifie(await db.prepare("DELETE FROM carnets WHERE id = ? AND cave = ? AND liste = ? AND version = ? RETURNING id, version").bind(entier(q.id), c.id, liste(q.liste), entier(q.version)).first());
   }
   throw new Refus("action inconnue");
 }
@@ -137,6 +154,7 @@ async function admin(env, action, q) {
     case "admin.delete":
       await db.batch([
         db.prepare("DELETE FROM vins WHERE cave = ?").bind(entier(q.id)),
+        db.prepare("DELETE FROM carnets WHERE cave = ?").bind(entier(q.id)),
         db.prepare("DELETE FROM caves WHERE id = ?").bind(entier(q.id)),
       ]);
       return true;
@@ -160,9 +178,14 @@ function entier(v) {
   return n;
 }
 
-function ligne(values) {
+function liste(v) {
+  if (!LISTES.includes(v)) throw new Refus("liste inconnue");
+  return v;
+}
+
+function ligne(values, n = NCOL) {
   if (!Array.isArray(values)) throw new Refus("valeurs invalides");
-  const v = Array.from({ length: NCOL }, (_, i) => String(values[i] ?? ""));
+  const v = Array.from({ length: n }, (_, i) => String(values[i] ?? ""));
   if (v.some(x => x.length > MAX_TEXTE)) throw new Refus("texte trop long (" + MAX_TEXTE + " caractères au maximum par case)");
   return JSON.stringify(v);
 }
